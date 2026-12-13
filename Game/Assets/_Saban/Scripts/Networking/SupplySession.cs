@@ -397,6 +397,7 @@ namespace Saban.Networking
             }
             var now=Time.unscaledTimeAsDouble;
             if(now<nextStep||ShowingRoll)return;
+            if(TryProgressAbsentFork(now))return;
             if(View.Phase==SupplyPhase.Minigame){
                 if(!View.Players[View.Active].Human){game.Bot();Schedule();Publish();return;}
                 if(View.MiniStart>=0 && MiniProgress>1.10f || online&&View.MiniStart<0&&now>=deadline){
@@ -410,11 +411,3 @@ namespace Saban.Networking
         }
     }
 }
-
-
-
-
-
-
-
-

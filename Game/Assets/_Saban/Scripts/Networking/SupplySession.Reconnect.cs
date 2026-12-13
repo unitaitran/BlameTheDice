@@ -198,6 +198,10 @@ namespace Saban.Networking
                 manager.DisconnectClient(id,"Không vào lại được chỗ cũ.");return;
             }
             int seat=binding.Seat;
+            // A request arriving after the hold's absolute boundary must not steal the already-due safe exit.
+            // Keep the socket quarantined until the fallback and rebind are complete.
+            if(seat==View.Active&&!View.Players[seat].Human&&ResumeClock>=nextStep&&!ShowingRoll)
+                TryProgressAbsentFork(ResumeClock);
             playerIds[seat]=id;
             names[id]=View.Players[seat].Name;
             View.Players[seat].Human=true;
@@ -230,6 +234,8 @@ namespace Saban.Networking
             reservations?.Close();reservations=null;
             pendingResume.Clear();expiredHandshakes.Clear();
             secureMode=tryingResume=leavePending=false;
+            absentForkSeat=absentForkRound=absentForkRoll=absentForkRevision=-1;
+            absentForkUntil=-1;absentForkFallback=false;
             handshakeUntil=leaveUntil=-1;connectionEpoch=clientSequence=0;
             if(!preserveGuest){
                 localResumeUntil=-1;clientTicket=default;pinnedInvite=default;trustedFingerprint=null;
@@ -248,11 +254,58 @@ namespace Saban.Networking
             int seat=ConnectedSeat(id);
             if(secureMode&&reservations!=null&&reservations.TryGetBinding(id,out var binding)){
                 if(explicitLeave)reservations.Revoke(binding,ResumeClock);else reservations.Disconnect(binding,ResumeClock);
-                if(seat>=0)playerIds[seat]=ulong.MaxValue;
+                if(seat>=0){
+                    playerIds[seat]=ulong.MaxValue;
+                    RememberAbsentFork(seat,explicitLeave);
+                }
             }
             if(seat>=0&&game!=null)View.Players[seat].Human=false;
             names.Remove(id);avatar.Remove(id);ready.Remove(id);
             return seat;
+        }
+
+        private const double ActiveForkRecoverySeconds=10;
+        private int absentForkSeat=-1,absentForkRound=-1,absentForkRoll=-1,absentForkRevision=-1;
+        private double absentForkUntil=-1;
+        private bool absentForkFallback;
+
+        private bool SameAbsentForkTurn(int seat)=>absentForkSeat==seat&&
+            absentForkRound==View.Round&&absentForkRoll==View.RollSerial;
+
+        private void RememberAbsentFork(int seat,bool explicitLeave)
+        {
+            if(game==null||View.Phase!=SupplyPhase.Fork||View.Active!=seat||View.Left<=0||
+                View.Next(View.Players[seat].Node).Length<2)return;
+            if(SameAbsentForkTurn(seat)){
+                // Repeated losses at this same fork never renew the original window.
+                if(explicitLeave)absentForkUntil=ResumeClock;
+                return;
+            }
+            absentForkSeat=seat;absentForkRound=View.Round;absentForkRoll=View.RollSerial;
+            absentForkRevision=View.Revision;absentForkFallback=false;
+            absentForkUntil=explicitLeave?ResumeClock:Math.Min(deadline,ResumeClock+ActiveForkRecoverySeconds);
+        }
+
+        private bool TryProgressAbsentFork(double now)
+        {
+            int seat=View.Active;
+            if(!secureMode||!manager.IsServer||!SameAbsentForkTurn(seat)||View.Players[seat].Human)return false;
+            if(View.Phase==SupplyPhase.Fork){
+                if(View.Revision==absentForkRevision&&now<absentForkUntil&&!absentForkFallback)return true;
+                absentForkFallback=true;
+            }
+            if(!absentForkFallback)return false;
+            bool moved;
+            switch(View.Phase){
+                case SupplyPhase.Fork:
+                case SupplyPhase.Walking:
+                    moved=game.StepMainPathWithoutItems();break;
+                case SupplyPhase.Action:
+                    moved=game.Command(seat,SupplyMove.End);break;
+                default:return false;
+            }
+            if(moved){Schedule();Publish();}
+            return moved;
         }
 
         private void WriteIntentLease(FastBufferWriter writer)

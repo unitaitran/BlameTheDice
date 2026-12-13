@@ -306,20 +306,34 @@ namespace Saban.Core
             if(View.Phase!=SupplyPhase.Walking)return false;
             Step(View.Next(View.Players[View.Active].Node)[0]);return true;
         }
-        private void Step(int destination){
+        // Host recovery follows a public route without volunteering equipment; normal landing effects still apply.
+        // This is deliberately not a network command a guest may send.
+        public bool StepMainPathWithoutItems(){
+            if(View.Phase!=SupplyPhase.Fork&&View.Phase!=SupplyPhase.Walking)return false;
+            var v=View;var next=v.Next(v.Players[v.Active].Node);
+            if(next.Length==0)return false;
+            int destination=next[0];
+            // Prefer the primary path unless it would trigger an obstacle that offers automatic plank use.
+            // The choice is based on the public board, never on the pawn's private inventory.
+            bool NeedsPlank(int node)=>v.Left>1?HasTrap(v,node):v.Tile(node)==SupplyTile.Mud;
+            if(NeedsPlank(destination))
+                foreach(int option in next)if(!NeedsPlank(option)){destination=option;break;}
+            Step(destination,true);return true;
+        }
+        private void Step(int destination,bool publicOnly=false){
             var v=View;var p=v.Players[v.Active];
             v.LastFrom=p.Node;v.LastTo=destination;p.Node=destination;v.Left--;
             if(v.Left>0&&HasTrap(v,destination)){
                 v.Traps&=~(1L<<destination);
-                if(p.Item==SupplyItem.Plank){p.Item=SupplyItem.None;PrepareWalking("Ván vượt lầy giúp đi qua bẫy cát.");return;}
+                if(!publicOnly&&p.Item==SupplyItem.Plank){p.Item=SupplyItem.None;PrepareWalking("Ván vượt lầy giúp đi qua bẫy cát.");return;}
                 v.ForcedStop=true;v.Left=0;
-                Land("Bẫy cát! Dừng ở đây, không nhận đồ từ ô Vật dụng.");
+                Land("Bẫy cát! Dừng ở đây, không nhận đồ từ ô Vật dụng.",publicOnly);
                 return;
             }
             if(v.Left>0){PrepareWalking($"Còn {v.Left} bước.");return;}
-            Land("");
+            Land("",publicOnly);
         }
-        private void Land(string forcedNotice){
+        private void Land(string forcedNotice,bool publicOnly){
             var v=View;var p=v.Players[v.Active];int tile=p.Node;
             v.LandingSerial++;v.LandingNode=tile;v.Phase=SupplyPhase.Action;
             string notice;
@@ -332,7 +346,7 @@ namespace Saban.Core
                     }else notice="Bẫy cát đã chặn lượt.";
                     break;
                 case SupplyTile.Mud:
-                    if(p.Item==SupplyItem.Plank){p.Item=SupplyItem.None;notice="Dùng ván vượt lầy, không bị chậm.";}
+                    if(!publicOnly&&p.Item==SupplyItem.Plank){p.Item=SupplyItem.None;notice="Dùng ván vượt lầy, không bị chậm.";}
                     else{p.Slow=1;notice="Đường lầy: lượt sau đi ít hơn 2 bước.";}
                     break;
                 case SupplyTile.Rest:p.Slow=0;notice="Trạm nghỉ: xóa hiệu ứng chậm.";break;
@@ -675,6 +689,3 @@ namespace Saban.Core
         }
     }
 }
-
-
-
