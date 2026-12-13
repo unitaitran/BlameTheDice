@@ -5,11 +5,23 @@ namespace Saban.Core
     // Presets identify actual match rules. Never trust incoming values without normalization.
     [Serializable] public sealed class SupplyRoomRules
     {
-        public const int CharacterCount=6,MapCount=2,MinRounds=3,MaxRounds=10;
+        public const int CharacterCount=6,MapCount=3,MinRounds=3,MaxRounds=10;
+        public const int BachDangMap=2;
+        public static bool TideHigh(int round)=>BachDangBoard.High(round);
+        public static int[] Next(int map,int node,int round)=>map==BachDangMap?BachDangBoard.Next(node,round):SupplyMap.Next[node];
+        public static int[] AllNext(int map,int node)=>map==BachDangMap?BachDangBoard.AllNext(node):SupplyMap.Next[node];
+        public static int CrateAt(int node)=>BachDangBoard.CrateAt(node);
+        public static int CrateCount(int mask)=>BachDangBoard.CountCrates(mask);
+        public static bool CanTakeCrate(int node,int carriedMask,int deliveredMask,int capacity){
+            int crate=CrateAt(node);
+            return crate!=0&&((carriedMask|deliveredMask)&crate)==0&&CrateCount(carriedMask&~deliveredMask)<capacity;
+        }
+        public static bool CanDeliverCrate(int carriedMask,int deliveredMask)=>(carriedMask&~deliveredMask&7)!=0;
         public int Map, Rounds=10;
         public bool MiniOnly;
         public SupplyRoomRules Copy()=>new SupplyRoomRules{Map=Math.Max(0,Math.Min(MapCount-1,Map)),Rounds=Math.Max(MinRounds,Math.Min(MaxRounds,Rounds)),MiniOnly=MiniOnly};
         public static SupplyTile Tile(int map,int node){
+            if(map==BachDangMap)return BachDangBoard.Tile(node);
             if(map!=1)return SupplyMap.Tiles[node];
             // Nậm Rốm is a second board layout on the same valley art. Exchange
             // playable tile roles along both banks without creating new crossings.

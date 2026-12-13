@@ -38,7 +38,7 @@ namespace Saban.Networking
             manager=GetComponent<NetworkManager>();
             var transport=GetComponent<NetworkTransport>() ?? DirectIpConnectionProvider.CreateTransport(gameObject);
             manager.NetworkConfig=new NetworkConfig {
-                NetworkTransport=transport, EnableSceneManagement=false, ConnectionApproval=true, ProtocolVersion=127
+                NetworkTransport=transport, EnableSceneManagement=false, ConnectionApproval=true, ProtocolVersion=128
             };
             connection=new DirectIpConnectionProvider(manager,transport);
             manager.ConnectionApprovalCallback=Approve;
@@ -148,6 +148,7 @@ namespace Saban.Networking
             else game.Start(new[]{"Tài","An","Bình","Châu","Dung","Giang"},new[]{true,true,true,true,true,true});
             View=game.View;scheduledRollSerial=0;
             View.Round=3;
+            View.RuntimeFolk=mode=="mini"||mode=="mini-ready";
             if(mode=="mini"||mode=="mini-ready"||mode=="flight"){
                 View.Active=View.Players.Length-1;View.Phase=SupplyPhase.Action;
                 game.Command(View.Active,SupplyMove.End);
@@ -181,6 +182,23 @@ namespace Saban.Networking
             if(game==null)return;
             View.Round=Mathf.Clamp(round,1,5);Publish(true);
         }
+        public void PrepareTideProof(bool high){
+            if(Array.IndexOf(Environment.GetCommandLineArgs(),"-supply-bach-tide-proof")<0||online)return;
+            LocalPlayer=0;Hotseat=false;
+            game=new SupplyGame(1954,()=>3);
+            game.Start(new[]{"Tài","An"},new[]{true,true},
+                new SupplyRoomRules{Map=SupplyRoomRules.BachDangMap,Rounds=5},new[]{0,3},true);
+            View=game.View;
+            View.Round=high?1:2;
+            View.Players[0].Node=high?13:33;
+            View.Players[1].Node=high?14:34;
+            View.Players[0].CargoKinds=4;View.Players[0].Cargo=1;
+            if(!game.Command(0,SupplyMove.Roll)||View.Phase!=SupplyPhase.Fork)
+                throw new InvalidOperationException("Tide proof must start at an open gate.");
+            scheduledRollSerial=View.RollSerial;
+            lastPublished=-1;Schedule();Publish(true);
+        }
+
         private void NewGame(string[] list,bool[] humans,SupplyRoomRules rules=null,int[] characters=null){
             game=new SupplyGame(Guid.NewGuid().GetHashCode());game.Start(list,humans,rules,characters,true);
             View=game.View;scheduledRollSerial=0;Status="";lastPublished=-1; Schedule();Publish(true);
@@ -252,13 +270,18 @@ namespace Saban.Networking
             Payload packet;
             try{packet=JsonUtility.FromJson<Payload>(raw);}catch(ArgumentException){return;}
             if(packet?.View==null||packet.View.Players==null||packet.View.Players.Length>6)return;
-            if(packet.View.Phase!=SupplyPhase.Lobby && (packet.View.Players.Length<2 || packet.View.Active<0 || packet.View.Active>=packet.View.Players.Length || packet.View.Players.Any(p=>p==null || p.Node<0 || p.Node>=SupplyMap.Tiles.Length)))return;
+            var incoming=packet.View;
+            if(incoming.MapId<0||incoming.MapId>=SupplyRoomRules.MapCount||(incoming.DeliveredKinds&~7)!=0)return;
+            if(incoming.Phase!=SupplyPhase.Lobby &&
+                (packet.Rules==null||packet.Rules.Map!=incoming.MapId||incoming.Players.Length<2||
+                incoming.Active<0||incoming.Active>=incoming.Players.Length||
+                incoming.Players.Any(p=>p==null||p.Node<0||p.Node>=SupplyMap.CellCount||(p.CargoKinds&~7)!=0)))return;
             if(Trace){
                 var pv=packet.View;
                 bool allowed=packet.Seat==pv.Active&&pv.Phase!=SupplyPhase.Lobby&&pv.Phase!=SupplyPhase.Finished;
                 for(int i=0;i<pv.Players.Length;i++){
                     var p=pv.Players[i];
-                    if((!allowed||i!=packet.Seat)&&(p.Item!=SupplyItem.None||p.Cargo!=0||p.Health!=0||p.Slow!=0||p.Immunity!=0||p.HasBox||p.Offer!=SupplyItem.None||(p.Gifts!=null&&p.Gifts.Length>0))){
+                    if((!allowed||i!=packet.Seat)&&(p.Item!=SupplyItem.None||p.Cargo!=0||p.CargoKinds!=0||p.Health!=0||p.Slow!=0||p.Immunity!=0||p.HasBox||p.Offer!=SupplyItem.None||(p.Gifts!=null&&p.Gifts.Length>0))){
                         Debug.LogError("[Supply LAN] PRIVATE FIELD LEAK");Application.Quit(46);return;
                     }
                 }

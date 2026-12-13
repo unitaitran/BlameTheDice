@@ -6,11 +6,11 @@ namespace Saban.Combat
     {
         // Linear texture, 12 samples/m in the immediate play area only. The exterior
         // uses metre-scale tiled pigment, not a second huge unique texture.
-        private int Density=>muongThanh?9:12;
-        private int Width=>(muongThanh?132:80)*Density;
-        private int Height=>(muongThanh?112:60)*Density;
-        private float WashX=>muongThanh?34f:12f;
-        private float WashZ=>muongThanh?26f:12f;
+        private int Density=>tidal?8:muongThanh?9:12;
+        private int Width=>(tidal?128:muongThanh?132:80)*Density;
+        private int Height=>(tidal?128:muongThanh?112:60)*Density;
+        private float WashX=>tidal?64f:muongThanh?34f:12f;
+        private float WashZ=>tidal?64f:muongThanh?26f:12f;
         private const int Glade = 1, Shade = 2;
 
         private void Initialise(Shader shader)
@@ -85,6 +85,7 @@ namespace Saban.Combat
 
         private float Ridge(int x, int z)
         {
+            if(tidal) return TidalHeight(x,z);
             if(muongThanh) return MuongThanhHeight(x,z);
             int edge = Mathf.Max(Mathf.Max(-x,x-56),Mathf.Max(-z,z-36));
             if (edge<=1) return -.012f;
@@ -118,9 +119,9 @@ namespace Saban.Combat
             for (int i=0; i<points.Count; i++)
             {
                 Vector3 p = points[i]+offset;
-                float outside = Mathf.Max(Mathf.Abs(p.x-28)-28, Mathf.Abs(p.z-18)-18);
+                float outside = tidal?Mathf.Max(Mathf.Abs(p.x),Mathf.Abs(p.z))-52:Mathf.Max(Mathf.Abs(p.x-28)-28, Mathf.Abs(p.z-18)-18);
                 if (outside > (muongThanh?42:16)) { projected.Add(new Vector2(-999,-999)); continue; }
-                float altitude = Mathf.Max(0,p.y-3.06f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(1,19,outside)));
+                float altitude = tidal?Mathf.Max(0,p.y-TideBench(p.x,p.z)):Mathf.Max(0,p.y-3.06f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(1,19,outside)));
                 projected.Add(new Vector2((p.x+WashX-.51f*altitude)*Density-.5f,
                     (p.z+WashZ+.823f*altitude)*Density-.5f));
             }
@@ -160,10 +161,10 @@ namespace Saban.Combat
             // One-metre patches at the hills. Continue far enough to fill the widest
             // desktop framing, including a fully zoomed out, corner-panned camera.
             const int rim=12;
-            int xMin=muongThanh?-42:-25,xMax=muongThanh?104:81;
-            int zMin=muongThanh?-36:-25,zMax=muongThanh?96:61;
+            int xMin=tidal?-64:muongThanh?-42:-25,xMax=tidal?64:muongThanh?104:81;
+            int zMin=tidal?-64:muongThanh?-36:-25,zMax=tidal?64:muongThanh?96:61;
             int w=xMax-xMin+rim*2,h=zMax-zMin+rim*2;
-            int Axis(int k,int lo,int hi)=>k<lo?lo+(k-lo)*5:k>hi?hi+(k-hi)*5:k;
+            int Axis(int k,int lo,int hi)=>k<lo?lo+(k-lo)*(tidal?12:5):k>hi?hi+(k-hi)*(tidal?12:5):k;
             var vertices = new Vector3[(w+1)*(h+1)];
             var triangles = new int[w*h*6];
             int t=0;
@@ -177,10 +178,9 @@ namespace Saban.Combat
                 triangles[t++]=a; triangles[t++]=c; triangles[t++]=b;
                 triangles[t++]=b; triangles[t++]=c; triangles[t++]=c+1;
             }
-            var land = new Mesh {name="Valley and outer ridges", vertices=vertices, triangles=triangles};
+            var land = new Mesh {name=tidal?"Tidal terraces and marsh":"Valley and outer ridges", vertices=vertices, triangles=triangles};
             land.RecalculateNormals();
             Attach(land,earth,false,null);
         }
     }
 }
-

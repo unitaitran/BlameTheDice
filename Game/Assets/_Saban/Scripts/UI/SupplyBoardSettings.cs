@@ -32,7 +32,7 @@ namespace Saban.UI
             Text(settingsCard,"Chế độ màn hình",16,Paper,24,265,218,36,true);
             windowValue=Button(settingsCard,"",255,265,151,36,ToggleWindow,false,15).Label;
             Text(settingsCard,"Ctrl xem bản đồ · WASD di chuyển",14,Muted,24,321,384,26);
-            Text(settingsCard,"Space gieo xúc xắc / Canh nhịp",14,Muted,24,346,384,26);
+            Text(settingsCard,"Space: gieo xúc xắc",14,Muted,24,346,384,26);
             Button(settingsCard,"Tiếp tục",24,400,177,48,CloseSettings,true,17);
             Button(settingsCard,"Rời phòng",228,400,178,48,()=>ShowLeave(true),false,17);
             leaveConfirmation=Panel(settingsOverlay,"Leave confirmation",583,329,434,224,new Color32(30,37,36,255));

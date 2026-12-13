@@ -14,6 +14,8 @@ namespace Saban.Core
             (6f,-1f),(-2f,50f),(-22f,24f),(-25f,36f),(-23f,49f),(-15f,62f),(-5f,70f),(7f,72f),
             (38f,40f),(45f,54f),(60f,58f),(86f,0f)
         };
+        public static (float X,float Z)[] BoardCells(int map)=>map==SupplyRoomRules.BachDangMap?BachDangBoard.Cells:Cells;
+        public static string District(int map,int node)=>map==SupplyRoomRules.BachDangMap?BachDangBoard.District(node):District(node);
         public static string District(int node)=>node switch{
             3 or 4 or 5 or 6 or 50 or 51 or 52 or 53 => "Rừng sườn tây",
             7 or 8 or 9 or 10 or 38 or 39 or 49 or 54 or 55 => "Bãi cao phía bắc",
@@ -25,16 +27,19 @@ namespace Saban.Core
             _ => "Ruộng thấp bờ tây"
         };
 
-        public static int[] BranchTrace(int fork,int first,int steps,out bool anotherChoice){
+        public static int[] BranchTrace(int fork,int first,int steps,out bool anotherChoice)
+            =>BranchTrace(0,1,fork,first,steps,out anotherChoice);
+
+        public static int[] BranchTrace(int map,int round,int fork,int first,int steps,out bool anotherChoice){
             anotherChoice=false;
-            if(steps<1||fork<0||fork>=SupplyMap.CellCount||Array.IndexOf(SupplyMap.Next[fork],first)<0)
+            if(steps<1||fork<0||fork>=SupplyMap.CellCount||Array.IndexOf(SupplyRoomRules.Next(map,fork,round),first)<0)
                 return Array.Empty<int>();
             int[] result=new int[Math.Min(steps,6)];
             int count=0,node=first;
             while(count<result.Length){
                 result[count++]=node;
                 if(count==result.Length)break;
-                var links=SupplyMap.Next[node];
+                var links=SupplyRoomRules.Next(map,node,round);
                 if(links.Length!=1){anotherChoice=true;break;}
                 node=links[0];
             }
@@ -79,6 +84,28 @@ namespace Saban.Core
                 if(i==other||!SameLayer(other,i)||Distance(i,other)>12.2f)continue;
                 float distance=Distance(actor,i);
                 if(distance<bestDistance){best=i;bestDistance=distance;}
+            }
+            return best;
+        }
+
+        private static bool SameRiverBank((float X,float Z) a,(float X,float Z) b)=>(a.X<0f)==(b.X<0f);
+        private static float BoardDistance((float X,float Z) a,(float X,float Z) b){
+            float x=a.X-b.X,z=a.Z-b.Z;return (float)Math.Sqrt(x*x+z*z);
+        }
+        public static bool InRange(int map,int a,int b){
+            if(map!=SupplyRoomRules.BachDangMap)return InRange(a,b);
+            var cells=BoardCells(map);
+            return a>=0&&b>=0&&a<cells.Length&&b<cells.Length&&SameRiverBank(cells[a],cells[b])&&BoardDistance(cells[a],cells[b])<=18f;
+        }
+        public static int PullDestination(int map,int actor,int other){
+            if(map!=SupplyRoomRules.BachDangMap)return PullDestination(actor,other);
+            if(actor==other||!InRange(map,actor,other))return -1;
+            var cells=BoardCells(map);
+            int best=-1;float bestDistance=BoardDistance(cells[actor],cells[other])-.12f;
+            for(int i=0;i<cells.Length;i++){
+                if(i==other||!SameRiverBank(cells[other],cells[i])||BoardDistance(cells[other],cells[i])>12.2f)continue;
+                float distance=BoardDistance(cells[actor],cells[i]);
+                if(distance<bestDistance){bestDistance=distance;best=i;}
             }
             return best;
         }

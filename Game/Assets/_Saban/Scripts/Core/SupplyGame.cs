@@ -10,7 +10,7 @@ namespace Saban.Core
     [Serializable] public sealed class SupplyPawn
     {
         public string Name;
-        public int Node, Cargo=1, Delivered, Slow, Immunity;
+        public int Node, Cargo=1, Delivered, Slow, Immunity, CargoKinds;
         public int Character=-1,MiniTotal,Health=SupplyMap.MaxHealth;
         public SupplyItem Item, Offer;
         public bool HasBox;
@@ -27,7 +27,8 @@ namespace Saban.Core
         public bool GoalMet;
         public int LandingSerial, LandingNode=-1, PrivateTargetMask;
         public int RollSerial;
-        public int MapId,RoundLimit=10;
+        public int MapId,RoundLimit=10,DeliveredKinds;
+        public int[] Next(int node)=>SupplyRoomRules.Next(MapId,node,Round);
         public bool MiniOnly,RuntimeFolk;
         public int MiniStep,MiniPoints;
         public SupplyFolkKind FolkKind=>SupplyFolkRules.ForRound(Round);
@@ -83,6 +84,7 @@ namespace Saban.Core
         private readonly Func<int> dice;
         private readonly Func<int,int,int> draw;
         private readonly Random random;
+        private int[] folkTurnOrder=Array.Empty<int>();
         public SupplyView View { get; } = new SupplyView();
 
         public SupplyGame(int seed,Func<int> fixedDice=null,Func<int,int,int> fixedDraw=null){
@@ -95,14 +97,20 @@ namespace Saban.Core
             if(names==null||humans==null||names.Length!=humans.Length||names.Length<2||names.Length>SupplyMap.MaxPlayers)
                 throw new ArgumentException("Match requires two to six players.");
             var v=View;v.Players=new SupplyPawn[names.Length];
+            folkTurnOrder=new int[names.Length];
+            for(int i=0;i<folkTurnOrder.Length;i++)folkTurnOrder[i]=i;
             var options=(rules??new SupplyRoomRules()).Copy();
             v.MapId=options.Map;v.RoundLimit=options.Rounds;v.MiniOnly=options.MiniOnly;v.RuntimeFolk=folk;v.MiniStep=v.MiniPoints=0;
             for(int i=0;i<names.Length;i++){
                 string name=string.IsNullOrWhiteSpace(names[i])?$"Người {i+1}":names[i].Trim();
                 v.Players[i]=new SupplyPawn{Name=name.Length>18?name.Substring(0,18):name,Human=humans[i],
-                    Character=characters!=null&&i<characters.Length?Math.Max(0,Math.Min(SupplyRoomRules.CharacterCount-1,characters[i])):-1};
+                    Cargo=v.MapId==SupplyRoomRules.BachDangMap?0:1,Character=characters!=null&&i<characters.Length?Math.Max(0,Math.Min(SupplyRoomRules.CharacterCount-1,characters[i])):-1};
             }
-            v.Active=0;v.Round=1;v.Roll=v.Left=v.Delivered=0;v.Goal=names.Length*2;v.LastFrom=v.LastTo=-1;
+            // The later seat in a two-player river match starts with one cloth crate.
+            if(v.MapId==SupplyRoomRules.BachDangMap&&names.Length==2&&!v.MiniOnly){
+                v.Players[1].Cargo=1;v.Players[1].CargoKinds=2;
+            }
+            v.Active=0;v.Round=1;v.Roll=v.Left=v.Delivered=0;v.Goal=v.MapId==SupplyRoomRules.BachDangMap?3:names.Length*2;v.DeliveredKinds=0;v.LastFrom=v.LastTo=-1;
             v.LandingNode=-1;v.LandingSerial=0;v.RollSerial=0;v.RollUntil=-1;v.GoalMet=false;v.Traps=0;v.MiniScores=Array.Empty<int>();v.MiniRanks=Array.Empty<int>();
             v.MiniStart=-1;v.MiniTarget=.5f;v.MiniWinner=-1;v.MiniWinnerRound=0;v.FlightSerial=0;
             v.FlightSeat=v.FlightFrom=v.FlightTo=-1;v.ForcedStop=false;v.RescuePending=false;v.BurstSerial=0;v.BurstNode=-1;
@@ -120,7 +128,7 @@ namespace Saban.Core
             bool see=seat>=0&&seat==v.Active&&seat<v.Players.Length&&v.Phase!=SupplyPhase.Lobby&&v.Phase!=SupplyPhase.Finished;
             var r=new SupplyView{
                 Phase=v.Phase,Active=v.Active,Round=v.Round,Roll=v.Roll,Left=v.Left,Delivered=v.Delivered,
-                MapId=v.MapId,RoundLimit=v.RoundLimit,MiniOnly=v.MiniOnly,RuntimeFolk=v.RuntimeFolk,RollSerial=v.RollSerial,RollUntil=v.RollUntil,Goal=v.Goal,LastFrom=v.LastFrom,LastTo=v.LastTo,Revision=v.Revision,Notice=v.Notice,GoalMet=v.GoalMet,
+                MapId=v.MapId,DeliveredKinds=v.DeliveredKinds,RoundLimit=v.RoundLimit,MiniOnly=v.MiniOnly,RuntimeFolk=v.RuntimeFolk,RollSerial=v.RollSerial,RollUntil=v.RollUntil,Goal=v.Goal,LastFrom=v.LastFrom,LastTo=v.LastTo,Revision=v.Revision,Notice=v.Notice,GoalMet=v.GoalMet,
                 LandingSerial=v.LandingSerial,LandingNode=v.LandingNode,ForcedStop=v.ForcedStop,RescuePending=v.RescuePending,Traps=v.Traps,
                 FlightSerial=v.FlightSerial,FlightSeat=v.FlightSeat,FlightFrom=v.FlightFrom,FlightTo=v.FlightTo,
                 BurstSerial=v.BurstSerial,BurstNode=v.BurstNode,
@@ -131,7 +139,7 @@ namespace Saban.Core
             for(int i=0;i<v.Players.Length;i++){
                 var p=v.Players[i];bool visible=see&&i==seat;
                 r.Players[i]=new SupplyPawn{Name=p.Name,Node=p.Node,Human=p.Human,Delivered=p.Delivered,Character=p.Character,MiniTotal=p.MiniTotal,
-                    Cargo=visible?p.Cargo:0,Health=visible?p.Health:0,Item=visible?p.Item:SupplyItem.None,Slow=visible?p.Slow:0,
+                    Cargo=visible?p.Cargo:0,CargoKinds=visible?p.CargoKinds:0,Health=visible?p.Health:0,Item=visible?p.Item:SupplyItem.None,Slow=visible?p.Slow:0,
                     Immunity=visible?p.Immunity:0,HasBox=visible&&p.HasBox,Offer=visible?p.Offer:SupplyItem.None,
                     Gifts=visible?(SupplyItem[])p.Gifts.Clone():Array.Empty<SupplyItem>()};
             }
@@ -151,7 +159,7 @@ namespace Saban.Core
             if(seat<0||seat>=View.Players.Length||View.Players[seat].Item!=SupplyItem.Pull)return Array.Empty<int>();
             int[] result=new int[View.Players.Length];
             for(int j=0;j<result.Length;j++)result[j]=CanAct(seat,SupplyMove.Pull,j)?
-                SupplyGeometry.PullDestination(View.Players[seat].Node,View.Players[j].Node):-1;
+                SupplyGeometry.PullDestination(View.MapId,View.Players[seat].Node,View.Players[j].Node):-1;
             return result;
         }
 
@@ -160,14 +168,14 @@ namespace Saban.Core
             if(player<0||player!=v.Active||player>=v.Players.Length)return false;
             var p=v.Players[player];var tile=View.Tile(p.Node);
             if(move==SupplyMove.Roll)return v.Phase==SupplyPhase.Roll;
-            if(move==SupplyMove.Branch)return v.Phase==SupplyPhase.Fork&&Array.IndexOf(SupplyMap.Next[p.Node],arg)>=0;
+            if(move==SupplyMove.Branch)return v.Phase==SupplyPhase.Fork&&Array.IndexOf(v.Next(p.Node),arg)>=0;
             if(move==SupplyMove.ChooseFlight)return v.Phase==SupplyPhase.Flight&&GoodNode(arg);
             if(v.Phase!=SupplyPhase.Action)return false;
             if(v.RescuePending)return move==SupplyMove.End;
             switch(move){
                 case SupplyMove.End:return true;
-                case SupplyMove.TakeRice:return tile==SupplyTile.Depot&&p.Cargo<Cap(p);
-                case SupplyMove.Deliver:return tile==SupplyTile.Delivery&&p.Cargo>0;
+                case SupplyMove.TakeRice:return tile==SupplyTile.Depot&&(v.MapId==SupplyRoomRules.BachDangMap?SupplyRoomRules.CanTakeCrate(p.Node,p.CargoKinds,v.DeliveredKinds,Cap(p)):p.Cargo<Cap(p));
+                case SupplyMove.Deliver:return tile==SupplyTile.Delivery&&(v.MapId==SupplyRoomRules.BachDangMap?SupplyRoomRules.CanDeliverCrate(p.CargoKinds,v.DeliveredKinds):p.Cargo>0);
                 case SupplyMove.AcceptLoot:return p.Offer!=SupplyItem.None;
                 case SupplyMove.ClaimGift:return p.Gifts.Length>0;
                 case SupplyMove.PlaceSand:return p.Item==SupplyItem.Sand&&!HasTrap(v,p.Node);
@@ -178,11 +186,11 @@ namespace Saban.Core
                 case SupplyMove.SendRest:
                     if(arg<0||arg>=v.Players.Length||arg==player)return false;
                     var target=v.Players[arg];
-                    if(target.Immunity>0||!SupplyGeometry.InRange(p.Node,target.Node))return false;
+                    if(target.Immunity>0||!SupplyGeometry.InRange(v.MapId,p.Node,target.Node))return false;
                     return move switch {
                         SupplyMove.Slow=>p.Item==SupplyItem.Priority&&target.Slow==0,
                         SupplyMove.Swap=>p.Item==SupplyItem.Swap&&p.Node!=target.Node,
-                        SupplyMove.Pull=>p.Item==SupplyItem.Pull&&SupplyGeometry.PullDestination(p.Node,target.Node)>=0,
+                        SupplyMove.Pull=>p.Item==SupplyItem.Pull&&SupplyGeometry.PullDestination(v.MapId,p.Node,target.Node)>=0,
                         _=>p.Item==SupplyItem.RestChit&&p.Node==target.Node&&target.Node!=SupplyMap.HomeNode
                     };
                 default:return false;
@@ -210,7 +218,7 @@ namespace Saban.Core
                 if(draw(0,3)!=0){v.Phase=SupplyPhase.Flight;Stamp("Hộp đen: có chuyến bay! Chọn một ô để tới.");}
                 else{
                     v.BurstSerial++;v.BurstNode=p.Node;
-                    p.Node=SupplyMap.HomeNode;p.Cargo=0;
+                    p.Node=SupplyMap.HomeNode;p.Cargo=p.CargoKinds=0;
                     Advance($"Hộp đen nổ! {p.Name} về ô đầu và mất gạo đang chở.");
                 }
                 return true;
@@ -222,6 +230,16 @@ namespace Saban.Core
             }
             string outcome;
             switch(move){
+                case SupplyMove.TakeRice when v.MapId==SupplyRoomRules.BachDangMap:
+                    p.CargoKinds=(p.CargoKinds&~v.DeliveredKinds)|SupplyRoomRules.CrateAt(p.Node);
+                    p.Cargo=SupplyRoomRules.CrateCount(p.CargoKinds);
+                    outcome=$"{p.Name} đã nhận kiện hàng.";break;
+                case SupplyMove.Deliver when v.MapId==SupplyRoomRules.BachDangMap:
+                    int delivered=p.CargoKinds&~v.DeliveredKinds;
+                    p.Delivered+=SupplyRoomRules.CrateCount(delivered);
+                    v.DeliveredKinds|=delivered;v.Delivered=SupplyRoomRules.CrateCount(v.DeliveredKinds);
+                    p.CargoKinds&=~delivered;p.Cargo=SupplyRoomRules.CrateCount(p.CargoKinds);
+                    outcome=$"{p.Name} đã giao kiện hàng về chợ!";break;
                 case SupplyMove.TakeRice:p.Cargo=Cap(p);outcome=$"{p.Name} đã nhận gạo.";break;
                 case SupplyMove.Deliver:
                     outcome=$"{p.Name} vừa giao {p.Cargo} bao gạo!";
@@ -242,7 +260,7 @@ namespace Saban.Core
                 }
                 case SupplyMove.Pull:{
                     var q=v.Players[arg];
-                    q.Node=SupplyGeometry.PullDestination(p.Node,q.Node);q.Immunity=1;p.Item=SupplyItem.None;
+                    q.Node=SupplyGeometry.PullDestination(v.MapId,p.Node,q.Node);q.Immunity=1;p.Item=SupplyItem.None;
                     outcome=$"{q.Name} được kéo sang ô {q.Node+1}.";break;
                 }
                 case SupplyMove.SendRest:
@@ -256,7 +274,7 @@ namespace Saban.Core
 
         public bool StepAutomatic(){
             if(View.Phase!=SupplyPhase.Walking)return false;
-            Step(SupplyMap.Next[View.Players[View.Active].Node][0]);return true;
+            Step(View.Next(View.Players[View.Active].Node)[0]);return true;
         }
         private void Step(int destination){
             var v=View;var p=v.Players[v.Active];
@@ -295,6 +313,8 @@ namespace Saban.Core
                     }
                     notice=v.ForcedStop?"Không nhận đồ khi bị bẫy chặn.":"Dừng đúng ô Vật dụng.";
                     break;
+                case SupplyTile.Depot when v.MapId==SupplyRoomRules.BachDangMap:notice="Điểm nhận kiện hàng.";break;
+                case SupplyTile.Delivery when v.MapId==SupplyRoomRules.BachDangMap:notice="Chợ nhận kiện hàng.";break;
                 case SupplyTile.Depot:notice="Kho gạo.";break;
                 case SupplyTile.Delivery:notice="Điểm giao gạo.";break;
                 default:notice="Đã tới ô đường.";break;
@@ -304,20 +324,21 @@ namespace Saban.Core
 
         private void PrepareWalking(string notice){
             var v=View;
-            v.Phase=SupplyMap.Next[v.Players[v.Active].Node].Length>1?SupplyPhase.Fork:SupplyPhase.Walking;
+            v.Phase=v.Next(v.Players[v.Active].Node).Length>1?SupplyPhase.Fork:SupplyPhase.Walking;
             Stamp(notice);
         }
         private void Advance(string outcome){
             var v=View;var p=v.Players[v.Active];p.Offer=SupplyItem.None;
             if(p.Immunity>0)p.Immunity--;
-            v.Active++;
-            if(v.Active==v.Players.Length){
+            int next=v.RuntimeFolk?Array.IndexOf(folkTurnOrder,v.Active)+1:v.Active+1;
+            if(next>=v.Players.Length){
                 v.Active=0;
-                if(v.Delivered>=v.Goal||v.Round>=v.RoundLimit){
+                if(!v.RuntimeFolk&&(v.Delivered>=v.Goal||v.Round>=v.RoundLimit)){
                     v.Phase=SupplyPhase.Finished;v.GoalMet=v.Delivered>=v.Goal;Stamp(outcome);return;
                 }
                 StartMinigame();return;
             }
+            v.Active=v.RuntimeFolk?folkTurnOrder[next]:next;
             StartTurn(outcome);
         }
         private void StartMinigame(){
@@ -326,7 +347,8 @@ namespace Saban.Core
             v.MiniTarget=.38f+(float)random.NextDouble()*.28f;
             v.MiniScores=new int[v.Players.Length];
             for(int i=0;i<v.MiniScores.Length;i++)v.MiniScores[i]=-1;
-            Stamp(v.MiniOnly?"Canh nhịp · tính điểm qua các vòng.":"Canh nhịp · quà ngẫu nhiên theo hạng.");
+            if(v.RuntimeFolk)Stamp(SupplyFolkRules.DisplayName(v.FolkKind));
+            else Stamp(v.MiniOnly?"Canh nhịp · tính điểm qua các vòng.":"Canh nhịp · quà ngẫu nhiên theo hạng.");
         }
         private void StartTurn(string notice){
             var v=View;v.Phase=SupplyPhase.Roll;v.Roll=v.Left=0;v.ForcedStop=false;Stamp(notice);
@@ -366,7 +388,7 @@ namespace Saban.Core
             }
         }
 
-        private void RewardMini(){
+        private void RewardMini(bool giveItems){
             var v=View;
             var sorted=new int[v.Players.Length];
             for(int i=0;i<sorted.Length;i++)sorted[i]=i;
@@ -383,6 +405,7 @@ namespace Saban.Core
             v.MiniRanks=new int[v.Players.Length];
             for(int i=0;i<sorted.Length;i++)v.MiniRanks[sorted[i]]=i+1;
             v.MiniWinner=sorted[0];v.MiniWinnerRound=v.Round;
+            if(!giveItems)return;
             int winners=Math.Min(sorted.Length,v.Round>=7?4:3);
             for(int place=0;place<winners;place++){
                 var p=v.Players[sorted[place]];
@@ -406,10 +429,19 @@ namespace Saban.Core
                 if(v.Round>=v.RoundLimit){v.Phase=SupplyPhase.Finished;v.GoalMet=true;Stamp("Đã kết thúc minigame.");return;}
                 v.Round++;StartMinigame();return;
             }
-            RewardMini();
+            bool final=v.RuntimeFolk&&(v.Delivered>=v.Goal||v.Round>=v.RoundLimit);
+            RewardMini(!final);
+            if(final){
+                v.GoalMet=v.Delivered>=v.Goal;v.Phase=SupplyPhase.Finished;
+                Stamp("Đã kết thúc trận.");return;
+            }
             string winnerName=v.Players[v.MiniWinner].Name;
             int lastRank=v.Round>=7?4:3;
             v.Round++;
+            if(v.RuntimeFolk){
+                for(int seat=0;seat<v.MiniRanks.Length;seat++)folkTurnOrder[v.MiniRanks[seat]-1]=seat;
+                v.Active=folkTurnOrder[0];
+            }
             StartTurn($"{winnerName} nhất minigame. Đã phát quà ngẫu nhiên cho top {Math.Min(lastRank,v.Players.Length)}.");
         }
 
@@ -426,15 +458,15 @@ namespace Saban.Core
             if(v.Phase==SupplyPhase.Flight){
                 int best=0,rank=int.MaxValue;
                 for(int j=0;j<SupplyMap.CellCount;j++){
-                    int q=LandingScore(j,1,p.Cargo>0);
+                    int q=LandingScore(j,v.MapId==SupplyRoomRules.BachDangMap?0:1,p);
                     if(q<rank){rank=q;best=j;}
                 }
                 Command(i,SupplyMove.ChooseFlight,best);return;
             }
             if(v.Phase==SupplyPhase.Fork){
-                var next=SupplyMap.Next[p.Node];int choice=next[0],best=int.MaxValue;
+                var next=v.Next(p.Node);int choice=next[0],best=int.MaxValue;
                 foreach(int n in next){
-                    int score=LandingScore(n,v.Left-1,p.Cargo>0);
+                    int score=LandingScore(n,v.Left-1,p);
                     if(v.Left>1&&HasTrap(v,n)&&p.Item!=SupplyItem.Plank)score+=7;
                     if(score<best){best=score;choice=n;}
                 }
@@ -455,13 +487,36 @@ namespace Saban.Core
             return CanAct(i,SupplyMove.TakeRice)||CanAct(i,SupplyMove.Deliver)||CanAct(i,SupplyMove.PlaceSand)||
                 CanAct(i,SupplyMove.AcceptLoot)||CanAct(i,SupplyMove.ClaimGift)||CanAct(i,SupplyMove.OpenBox)||Targets(i)!=0;
         }
-        private int LandingScore(int node,int steps,bool rice){
+        private int RiverLandingScore(int node,SupplyPawn pawn){
+            var v=View;
+            bool deliver=SupplyRoomRules.CanDeliverCrate(pawn.CargoKinds,v.DeliveredKinds);
+            bool Target(int id)=>deliver?v.Tile(id)==SupplyTile.Delivery:
+                SupplyRoomRules.CanTakeCrate(id,pawn.CargoKinds,v.DeliveredKinds,Cap(pawn));
+            // Prefer relevant destinations rather than circling an exhausted quay.
+            var seen=new bool[SupplyMap.CellCount];var queue=new int[SupplyMap.CellCount];
+            int begin=0,end=1,depth=0;queue[0]=node;seen[node]=true;
+            while(begin<end){
+                int level=end;
+                for(;begin<level;begin++){
+                    int here=queue[begin];
+                    if(Target(here))return depth+(v.Tile(node)==SupplyTile.Mud?2:0);
+                    foreach(int next in v.Next(here))if(!seen[next]){
+                        seen[next]=true;queue[end++]=next;
+                    }
+                }
+                depth++;
+            }
+            return SupplyMap.CellCount;
+        }
+        private int LandingScore(int node,int steps,SupplyPawn pawn){
             if(steps>0){
                 int best=int.MaxValue;
-                foreach(int n in SupplyMap.Next[node])best=Math.Min(best,LandingScore(n,steps-1,rice));
+                foreach(int n in View.Next(node))best=Math.Min(best,LandingScore(n,steps-1,pawn));
                 return best;
             }
             var tile=View.Tile(node);
+            if(View.MapId==SupplyRoomRules.BachDangMap)return RiverLandingScore(node,pawn);
+            bool rice=pawn.Cargo>0;
             if(rice&&tile==SupplyTile.Delivery||!rice&&tile==SupplyTile.Depot)return 0;
             if(tile==SupplyTile.Tools)return 2;
             if(tile==SupplyTile.Mud)return 6;

@@ -23,11 +23,12 @@ namespace Saban.UI
         private string BranchTooltip(int node,string tail=""){
             var v=session.View;
             if(v.Phase!=SupplyPhase.Fork)return "";
-            var trace=SupplyGeometry.BranchTrace(v.Players[v.Active].Node,node,v.Left,out bool nextChoice);
+            var trace=SupplyGeometry.BranchTrace(v.MapId,v.Round,v.Players[v.Active].Node,node,v.Left,out bool nextChoice);
             if(trace.Length==0)return "";
             int last=trace[trace.Length-1];
             string option=nextChoice?$"Tới ngã rẽ sau {trace.Length} bước":$"Dừng: {TileDescription(last)}";
-            return $"{SupplyGeometry.District(node)} · {Places[node]}\n{option}"+tail;
+            string heading=RiverBoard?PlaceAt(node):$"{SupplyGeometry.District(v.MapId,node)} · {Places[node]}";
+            return heading+"\n"+option+tail;
         }
 
         private InputAction boardSpace;
@@ -80,6 +81,9 @@ namespace Saban.UI
         private string ActionDescription(){
             if(!session.LocalTurn)return "";
             var p=OwnPawn();
+            if(RiverBoard)return session.View.Tile(p.Node)==SupplyTile.Delivery?
+                "Gửi về chợ: "+CrateList(p.CargoKinds&~session.View.DeliveredKinds):
+                "Nhận kiện: "+CrateList(SupplyRoomRules.CrateAt(p.Node));
             return session.View.Tile(p.Node)==SupplyTile.Delivery?$"Giao {p.Cargo} bao gạo":p.Item==SupplyItem.Bicycle?"Nhận 2 bao gạo bằng xe đạp thồ":"Nhận 1 bao gạo";
         }
         private string TargetDescription(int seat){
@@ -87,7 +91,7 @@ namespace Saban.UI
             if(aimMask==0||(aimMask&(1<<seat))==0||seat>=v.Players.Length)return "";
             int landing=session.PullSpot(seat);
             return Item(OwnPawn().Item)+" · "+v.Players[seat].Name+
-                (landing>=0?" → "+Places[landing]:"")+
+                (landing>=0?" → "+PlaceAt(landing):"")+
                 (targetSeat==seat?"\nBấm lại để dùng.":"\nBấm để chọn.");
         }
         private void SelectPawn(int seat){
@@ -192,12 +196,12 @@ namespace Saban.UI
         private bool IsForkTipControl(RectTransform rect){
             if(session.View.Phase!=SupplyPhase.Fork)return false;
             if(rect==left.Rect||rect==right.Rect)return true;
-            foreach(int next in SupplyMap.Next[session.View.Players[session.View.Active].Node])
+            foreach(int next in RouteOptions(session.View))
                 if(rect==mapActions[next].Rect)return true;
             return false;
         }
         private int ForkBranchUnderPointer(SupplyView v,Vector2 pointer,int tile,Camera eventCamera){
-            var exits=SupplyMap.Next[v.Players[v.Active].Node];
+            var exits=RouteOptions(v);
             for(int j=0;j<exits.Length;j++){
                 var pin=mapActions[exits[j]];
                 var shortcut=j==0?left:right;
@@ -228,7 +232,7 @@ namespace Saban.UI
             }
             if(boxKey>=0)return;
             if(v.Phase==SupplyPhase.Flight&&tile>=0){TakeMove(SupplyMove.ChooseFlight,tile);return;}
-            if(v.Phase==SupplyPhase.Fork&&tile>=0&&System.Array.IndexOf(SupplyMap.Next[p.Node],tile)>=0){TakeMove(SupplyMove.Branch,tile);return;}
+            if(v.Phase==SupplyPhase.Fork&&tile>=0&&System.Array.IndexOf(RouteOptions(v),tile)>=0){TakeMove(SupplyMove.Branch,tile);return;}
             if(v.Phase==SupplyPhase.Roll&&boardWorld.PawnUnder(pointer,1<<v.Active)>=0){TakeMove(SupplyMove.Roll);return;}
             if(IsRewardTurn()&&(tile==p.Node||boardWorld.PawnUnder(pointer,1<<v.Active)>=0)){OnWorldAction();return;}
             if(v.Phase==SupplyPhase.Action&&primary.Root.activeSelf&&

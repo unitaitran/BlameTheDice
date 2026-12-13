@@ -10,6 +10,54 @@ namespace Saban.Tests
         private static SupplyGame Game(int roll=4){
             var g=new SupplyGame(1954,()=>roll);g.Start(new[]{"An","Bình","Cúc"},new[]{true,true,true});return g;
         }
+        [Test] public void AllFolkRanksOrderTheNextBoardRoundWithoutMovingSeats(){
+            var g=new SupplyGame(1954,()=>1);
+            g.Start(new[]{"An","Binh","Chi"},new[]{true,true,true},folk:true);
+            for(int i=0;i<3;i++){
+                Assert.That(g.View.Active,Is.EqualTo(i));
+                g.View.Phase=SupplyPhase.Action;
+                Assert.That(g.Command(i,SupplyMove.End),Is.True);
+            }
+            Assert.That(g.View.Phase,Is.EqualTo(SupplyPhase.Minigame));
+            foreach(int points in new[]{25000,8000,54000}){
+                g.View.MiniPoints=points;
+                Assert.That(g.SkipMini(),Is.True);
+            }
+            Assert.That(g.View.MiniRanks,Is.EqualTo(new[]{2,3,1}));
+            Assert.That(g.View.Players.Select(p=>p.Name),Is.EqualTo(new[]{"An","Binh","Chi"}));
+            Assert.That(g.View.Round,Is.EqualTo(2));
+            foreach(int seat in new[]{2,0,1}){
+                Assert.That(g.View.Active,Is.EqualTo(seat));
+                Assert.That(g.View.Phase,Is.EqualTo(SupplyPhase.Roll));
+                g.View.Phase=SupplyPhase.Action;
+                Assert.That(g.Command(seat,SupplyMove.End),Is.True);
+            }
+            Assert.That(g.View.Phase,Is.EqualTo(SupplyPhase.Minigame));
+            Assert.That(g.View.Round,Is.EqualTo(2));
+        }
+        [Test] public void FolkBoardPlaysNamedMinigameAfterBothTurnsIncludingTheLastRound(){
+            var g=new SupplyGame(1954);g.Start(new[]{"An","Binh"},new[]{true,true},new SupplyRoomRules{Rounds=3},folk:true);
+            for(int round=1;round<=3;round++){
+                Assert.That(g.View.Round,Is.EqualTo(round));
+                g.View.Phase=SupplyPhase.Action;
+                Assert.That(g.Command(g.View.Active,SupplyMove.End),Is.True);
+                Assert.That(g.View.Phase,Is.EqualTo(SupplyPhase.Roll));
+                g.View.Phase=SupplyPhase.Action;
+                Assert.That(g.Command(g.View.Active,SupplyMove.End),Is.True);
+                Assert.That(g.View.Phase,Is.EqualTo(SupplyPhase.Minigame));
+                Assert.That(g.View.Notice,Is.EqualTo(SupplyFolkRules.DisplayName(SupplyFolkRules.ForRound(round))));
+                var counts=g.View.Players.Select(p=>p.Gifts.Length+(p.HasBox?1:0)+(p.Item==SupplyItem.None?0:1)).ToArray();
+                Assert.That(g.SkipMini(),Is.True);
+                Assert.That(g.SkipMini(),Is.True);
+                if(round==3){
+                    Assert.That(g.View.Phase,Is.EqualTo(SupplyPhase.Finished));
+                    Assert.That(g.View.Round,Is.EqualTo(3));
+                    Assert.That(g.View.GoalMet,Is.False);
+                    Assert.That(g.View.MiniRanks.OrderBy(x=>x),Is.EqualTo(new[]{1,2}));
+                    Assert.That(g.View.Players.Select(p=>p.Gifts.Length+(p.HasBox?1:0)+(p.Item==SupplyItem.None?0:1)),Is.EqualTo(counts));
+                }
+            }
+        }
         [Test] public void MinigameOnlyFinishesAtConfiguredRoundAndCarriesCharacter()
         {
             var g=new SupplyGame(1954);

@@ -41,7 +41,7 @@ namespace Saban.UI
         private Texture2D portraitPixels;
         private const int CoverLayer=29;
         private const string NamePref="Saban.Supply.profile";
-        private static readonly string[] BoardNames={"Mường Thanh","Nậm Rốm"};
+        private static readonly string[] BoardNames={"Mường Thanh","Nậm Rốm","Bạch Đằng"};
         private string SavedName=>PlayerPrefs.GetString(NamePref,"Dân công");
         private void BuildRoomPages(){
             menu=UiKit.Box("Front end",stage,0,0,Width,Height);
@@ -319,16 +319,18 @@ namespace Saban.UI
 
         private void CaptureBoardDetail(int id)
         {
-            // Shared valley, different focal points: the steel bridge and the river meander.
+            // The two valley presets share scenery. Bạch Đằng stages its own board for this frame.
             var cam=Camera.main;
             var position=cam.transform.position;var rotation=cam.transform.rotation;
             var previous=cam.targetTexture;float fov=cam.fieldOfView;
             var postcard=new RenderTexture(852,424,24,RenderTextureFormat.ARGB32){name="Lobby · "+BoardNames[id]};
-            var focus=id==0?landmarks[0]:landmarks[1];
-            var offset=id==0?new Vector3(-6.2f,9.9f,-14):new Vector3(10,12,-18);
+            bool river=id==SupplyRoomRules.BachDangMap;
+            var focus=river?new Vector3(0,.95f,26):id==0?landmarks[0]:landmarks[1];
+            var offset=river?new Vector3(-13,15,-22):id==0?new Vector3(-6.2f,9.9f,-14):new Vector3(10,12,-18);
             try{
+                if(river)boardWorld.PreviewBoard(id);
                 cam.transform.SetPositionAndRotation(focus+offset,Quaternion.LookRotation(-offset));
-                cam.fieldOfView=39;
+                cam.fieldOfView=river?41:39;
                 cam.targetTexture=postcard;
                 RenderPipeline.SubmitRenderRequest(cam,new RenderPipeline.StandardRequest{destination=postcard});
                 boardPostcards[id]=postcard;
@@ -336,6 +338,7 @@ namespace Saban.UI
                 cam.targetTexture=previous;
                 cam.fieldOfView=fov;
                 cam.transform.SetPositionAndRotation(position,rotation);
+                if(river)boardWorld.PreviewBoard(0);
                 if(boardPostcards[id]==null){postcard.Release();Destroy(postcard);}
             }
         }
@@ -367,7 +370,7 @@ namespace Saban.UI
             lobbyBackdrop.enabled=lobbyBackdrop.texture!=null;
             boardPostcard.texture=opts.MiniOnly?heroImage.texture:boardPostcards[opts.Map];
             if(boardPostcard.texture==null)boardPostcard.texture=heroImage.texture;
-            previewLabel.text=opts.MiniOnly?"MINIGAME":$"BẢN ĐỒ   0{opts.Map+1}";
+            previewLabel.text=opts.MiniOnly?"MINIGAME":opts.Map==SupplyRoomRules.BachDangMap?"THỦY TRIỀU":$"BẢN ĐỒ   0{opts.Map+1}";
             mapOption.text=opts.MiniOnly?"Không dùng bàn":BoardNames[opts.Map];
             mapOption.color=opts.MiniOnly?Muted:Paper;
             roundOption.text=opts.Rounds.ToString();

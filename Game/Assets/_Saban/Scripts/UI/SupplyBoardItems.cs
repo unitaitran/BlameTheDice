@@ -10,16 +10,103 @@ namespace Saban.UI
 {
     public sealed partial class SupplyBoardScreen
     {
-        private RectTransform chooseItemPanel,flightPanel,miniPanel,boxConfirm;
-        private TMP_Text itemTargetHint, flightHint, miniLead, miniFeedback;
-        private RectTransform miniMarker,miniZone;
-        private Image miniIcon;
-        private UiKit.Action itemAction,boxAction,acceptTarget,miniButton,giftAction;
+        private RectTransform chooseItemPanel,flightPanel,boxConfirm;
+        private UiKit.Action itemAction,boxAction,acceptTarget,giftAction;
         private readonly UiKit.Action[] itemTargets=new UiKit.Action[SupplyMap.MaxPlayers];
         private int targetSeat=-1, targetKey=-1;
         private int boxKey=-1;
         private bool miniMine;
-        private const int MeterWidth=382;
+
+        private RectTransform tideBadge,marketStatus;
+        private TMP_Text tideLabel;
+        private Image tideIcon,cargoIcon;
+        private readonly Image[] deliveredMark=new Image[3];
+        private static readonly Color[] CrateColors={
+            new Color32(160,226,143,255),new Color32(214,175,244,255),new Color32(255,176,119,255)
+        };
+        private static readonly string[] CrateNames={"Trà","Vải","Gốm"};
+        private static string CrateSources(int kind)
+        {
+            var areas=new List<string>();
+            for(int i=0;i<SupplyMap.CellCount;i++){
+                if(SupplyRoomRules.CrateAt(i)!=(1<<kind))continue;
+                string place=SupplyGeometry.District(SupplyRoomRules.BachDangMap,i);
+                if(!areas.Contains(place))areas.Add(place);
+            }
+            return string.Join(", ",areas);
+        }
+        private bool RiverBoard=>session.View.MapId==SupplyRoomRules.BachDangMap&&!session.View.MiniOnly;
+        private static int[] RouteOptions(SupplyView v)=>SupplyRoomRules.Next(v.MapId,v.Players[v.Active].Node,v.Round);
+        private static string CrateList(int mask)
+        {
+            string result="";
+            for(int k=0;k<CrateNames.Length;k++)
+                if((mask&(1<<k))!=0)result+=(result.Length==0?"":", ")+CrateNames[k];
+            return result;
+        }
+        private string CargoTip()
+        {
+            var p=OwnPawn();
+            if(!RiverBoard)return $"Đang chở {p.Cargo} bao gạo. Mang tới trạm để giao.";
+            return p.CargoKinds==0?"Chưa chở hàng. Dừng ở kho để lấy kiện.":
+                "Đang chở: "+CrateList(p.CargoKinds)+". Tìm điểm gửi về chợ.";
+        }
+        private string PlaceAt(int node)
+        {
+            if(!RiverBoard)return Places[node];
+            return node switch{
+                0=>"Bến xuất phát",15=>"Đầu cầu",13 or 18=>"Bến đò",33 or 46=>"Bãi cạn",
+                _=>SupplyGeometry.District(session.View.MapId,node)
+            };
+        }
+        private string TideTip()=>SupplyRoomRules.TideHigh(session.View.Round)?
+            "Triều cao: đi đò, bãi cạn đóng.\nVòng sau nước rút, đi qua bãi cạn.":
+            "Triều thấp: qua bãi cạn, đò nghỉ.\nVòng sau nước lên, có thể đi đò.";
+        private string GoalTip()
+        {
+            var v=session.View;
+            if(v.MiniOnly)return "Cộng điểm sau mỗi minigame.";
+            if(!RiverBoard)return $"Đã giao {v.Delivered}/{v.Goal} bao gạo.";
+            return "Cùng đưa 3 loại hàng đến chợ. Mỗi loại chỉ tính một lần.\n"+
+                (v.DeliveredKinds==7?"Đã giao đủ!":"Còn thiếu: "+CrateList(7&~v.DeliveredKinds)+".");
+        }
+        private void BuildRiverHud()
+        {
+            tideBadge=Panel(play,"Current tide",1294,18,151,32,new Color32(10,34,43,241));
+            tideBadge.GetComponent<Image>().raycastTarget=true;
+            tideIcon=UiKit.Icon(tideBadge,GearSprite(23),Paper,9,3,26);
+            tideLabel=Text(tideBadge,"",15,Paper,36,0,108,32,true,TextAlignmentOptions.Center);
+            Tip(tideBadge,TideTip);
+            tideBadge.gameObject.SetActive(false);
+            marketStatus=UiKit.Box("Public market goals",rank,8,0,186,29);
+            for(int i=0;i<3;i++){
+                int kind=i;
+                var chip=Panel(marketStatus,CrateNames[i],i*63,0,60,27,new Color32(24,46,46,248));
+                deliveredMark[i]=UiKit.Icon(chip,UiKit.Ring,CrateColors[i],4,6,15);
+                Text(chip,CrateNames[i],13,CrateColors[i],20,0,38,27,true,TextAlignmentOptions.Center);
+                Tip(chip,()=>CrateNames[kind]+((session.View.DeliveredKinds&(1<<kind))!=0?
+                    " · Đã giao.":" · Lấy tại "+CrateSources(kind)+". Tới điểm gửi về chợ."));
+            }
+            marketStatus.gameObject.SetActive(false);
+        }
+        private void ShowRiverHud(SupplyView v,float rowBar)
+        {
+            bool show=RiverBoard&&v.Phase!=SupplyPhase.Minigame;
+            tideBadge.gameObject.SetActive(show&&v.Phase!=SupplyPhase.Finished);
+            marketStatus.gameObject.SetActive(show);
+            rank.sizeDelta=new Vector2(202,rowBar+(show?33:2));
+            if(!show)return;
+            bool high=SupplyRoomRules.TideHigh(v.Round);
+            tideLabel.text=high?"Triều cao":"Triều thấp";
+            tideIcon.sprite=GearSprite(high?23:24);
+            tideIcon.color=tideLabel.color=high?new Color32(132,230,241,255):new Color32(247,203,132,255);
+            marketStatus.anchoredPosition=new Vector2(8,-rowBar);
+            for(int i=0;i<3;i++){
+                bool done=(v.DeliveredKinds&(1<<i))!=0;
+                deliveredMark[i].sprite=done?UiKit.Check:UiKit.Ring;
+                deliveredMark[i].color=done?CrateColors[i]:(Color)new Color32(161,183,178,255);
+            }
+        }
 
         private RectTransform inventory,healthBar;
         private readonly Image[] healthSegments=new Image[SupplyMap.MaxHealth];
@@ -29,6 +116,7 @@ namespace Saban.UI
         private bool itemCanUse,gearCommitting;
         private CanvasGroup inventoryGroup;
         private void BuildItemsUI(RectTransform dock){
+            BuildRiverHud();
             inventory=Panel(play,"Private inventory",687,827,226,47,new Color32(20,31,24,231));
             inventoryGroup=inventory.gameObject.AddComponent<CanvasGroup>();
             for(int i=0;i<5;i++){
@@ -43,19 +131,19 @@ namespace Saban.UI
                 var segment=UiKit.Box("Health segment "+(i+1),healthBar,horizontalInset+i*(segmentWidth+gap),6,segmentWidth,10);
                 healthSegments[i]=UiKit.Fill(segment,null,new Color32(237,126,107,255));
             }
-            Tip(healthBar,()=>$"Máu: {OwnPawn().Health}/{SupplyMap.MaxHealth}. Dừng đúng ô bom: mất 1 máu. Hết máu: về ô xuất phát.");
+            Tip(healthBar,()=>$"Máu: {OwnPawn().Health}/{SupplyMap.MaxHealth}."+(RiverBoard?"":" Dừng đúng ô bom: mất 1 máu. Hết máu: về ô xuất phát."));
             healthBar.gameObject.SetActive(false);
-            cargoSlot=Slot(inventory,"Gạo",5,()=>FlashGear(9));
-            var cargo=Icon(cargoSlot,9);
-            cargo.color=Paper;
+            cargoSlot=Slot(inventory,"Hàng đang chở",5,()=>FlashGear(9));
+            cargoIcon=Icon(cargoSlot,9);
+            cargoIcon.color=Paper;
             cargoCount=Text(cargoSlot.Rect,"",11,Paper,23,23,15,14,true,TextAlignmentOptions.Center);
-            Tip(cargoSlot.Rect,()=> $"Đang chở {OwnPawn().Cargo} bao gạo. Mang tới trạm để giao.");
+            Tip(cargoSlot.Rect,CargoTip);
             itemAction=Slot(inventory,"Vật dụng",49,StartItemAction);
             equippedIcon=Icon(itemAction,0);
             Tip(itemAction.Rect,()=>Describe(OwnPawn().Item)+(itemCanUse?"\nBấm để dùng.":""));
             boxAction=Slot(inventory,"Hộp đen",93,SelectBox);
             Icon(boxAction,8);
-            Tip(boxAction.Rect,()=>"Hộp đen · 2/3 bay tới ô bất kỳ. 1/3 về ô đầu và mất gạo đang chở."+ 
+            Tip(boxAction.Rect,()=>"Hộp đen · 2/3 bay tới ô bất kỳ. 1/3 về ô đầu và mất hàng đang chở."+
                 (session.View.Phase==SupplyPhase.Action?"\nBấm để mở.":""));
             giftAction=Slot(inventory,"Quà chờ",137,()=>ReceiveGear(false));
             giftIcon=Icon(giftAction,7);
@@ -74,7 +162,7 @@ namespace Saban.UI
 
             boxConfirm=Panel(play,"Black box confirmation",755,695,90,43,new Color32(20,31,24,244));
             boxOpen=Slot(boxConfirm,"Mở hộp đen",4,()=>{boxKey=-1;CommitGear(8,SupplyMove.OpenBox);Refresh();});
-            Icon(boxOpen,11);Tip(boxOpen.Rect,()=>"Mở hộp · 2/3 được bay, 1/3 về ô đầu và mất gạo đang chở.");
+            Icon(boxOpen,11);Tip(boxOpen.Rect,()=>"Mở hộp · 2/3 được bay, 1/3 về ô đầu và mất hàng đang chở.");
             boxCancel=Slot(boxConfirm,"Hủy",46,CancelAim);
             Icon(boxCancel,12);Tip(boxCancel.Rect,()=>"Hủy mở hộp đen.");
             boxConfirm.gameObject.SetActive(false);
@@ -84,33 +172,16 @@ namespace Saban.UI
             Icon(flightIcon,17);Tip(flightIcon.Rect,()=>"Chọn ô đáp trực tiếp trên bản đồ. Bấm biểu tượng để đưa camera về toàn bàn.");
             flightPanel.gameObject.SetActive(false);
 
-            miniPanel=Panel(play,"Minigame Canh nhip",563,786,474,94,new Color32(25,36,28,253));
-            var miniTitle=Text(miniPanel,"CANH NHỊP",14,Gold,13,6,123,25,true);
-            Tip(miniTitle.rectTransform,()=>miniLead.text+"\n"+miniFeedback.text);
-            miniLead=Text(miniPanel,"",14,Paper,126,5,328,29,true);
-            miniLead.textWrappingMode=TextWrappingModes.NoWrap;
-            miniLead.overflowMode=TextOverflowModes.Ellipsis;
-            var track=Panel(miniPanel,"Timing track",13,43,MeterWidth,24,new Color32(56,69,57,255));
-            miniZone=UiKit.Box("Gold area",track,0,0,61,28);
-            UiKit.Fill(miniZone,null,new Color32(235,191,91,255));
-            miniMarker=UiKit.Box("Time marker",track,0,-4,5,36);
-            UiKit.Fill(miniMarker,null,new Color32(255,245,218,255));
-            miniButton=Slot(miniPanel,"Canh nhịp",418,PlayMiniButton);
-            miniButton.Rect.anchoredPosition=new Vector2(418,-35);
-            miniIcon=Icon(miniButton,18);
-            Tip(miniButton.Rect,()=>session.View.MiniStart<0?"Bấm để bắt đầu canh nhịp.":"Bấm hoặc nhấn phím cách khi kim vào vùng vàng.");
-            miniFeedback=Text(miniPanel,"",16,Muted,0,0,1,1);miniFeedback.gameObject.SetActive(false);
-            miniPanel.gameObject.SetActive(false);
             BuildFolkHud();
         }
 
         private int TurnKey()=>session.View.Round*SupplyMap.MaxPlayers+session.View.Active;
         private SupplyPawn OwnPawn()=>session.View.Players[session.View.Active];
         private bool MayShowGear()=>!SettingsOpen&&session.LocalTurn&&!handoff.gameObject.activeSelf&&boardWorld?.Exploring!=true;
-        private void FlashGear(int icon){if(MayShowGear())boardWorld?.FlashGear(session.View.Active,icon);}
+        private void FlashGear(int icon,bool usingGear=false){if(MayShowGear())boardWorld?.FlashGear(session.View.Active,icon,usingGear);}
         private void CommitGear(int icon,SupplyMove move,int arg=0){
             if(gearCommitting||!MayShowGear())return;
-            FlashGear(icon);
+            FlashGear(icon,true);
             StartCoroutine(CommitAfterCue(move,arg,TurnKey(),session.View.Revision));
         }
         private System.Collections.IEnumerator CommitAfterCue(SupplyMove move,int arg,int key,int rev){
@@ -159,7 +230,7 @@ namespace Saban.UI
             else if(v.RuntimeFolk){
                 int input=SupplyFolkWidgets.DefaultArg(v.FolkKind,v.MiniStep);
                 if(input>=0)ChooseFolk(input);
-            }else if(session.MiniProgress>=0)TakeMove(SupplyMove.MiniPress);
+            }
         }
 
         private static string Item(SupplyItem item)=>item switch{
@@ -206,6 +277,8 @@ namespace Saban.UI
             if(showGear){
                 int x=5;
                 PlaceSlot(cargoSlot,true,ref x);
+                cargoIcon.sprite=GearSprite(RiverBoard?25:9);
+                cargoIcon.color=RiverBoard?(p.CargoKinds switch{1=>CrateColors[0],2=>CrateColors[1],4=>CrateColors[2],_=>Paper}):Paper;
                 cargoCount.text=p.Cargo.ToString();
                 PlaceSlot(itemAction,p.Item!=SupplyItem.None,ref x);
                 if(p.Item!=SupplyItem.None)equippedIcon.sprite=GearSprite((int)p.Item);
@@ -220,24 +293,16 @@ namespace Saban.UI
             }
             bool choice=action&&(taking||giving||hasOffer||hasItem||p.HasBox||hasGift||IsRewardTurn());
             pass.Root.SetActive(choice);
-            if(action&&!choice)hint=Places[p.Node]+" · Tự kết thúc lượt.";
+            if(action&&!choice)hint=PlaceAt(p.Node)+" · Tự kết thúc lượt.";
 
             flightPanel.gameObject.SetActive(mine&&v.Phase==SupplyPhase.Flight);
-            miniPanel.gameObject.SetActive(v.Phase==SupplyPhase.Minigame&&!v.RuntimeFolk&&!handoff.gameObject.activeSelf);
             folkPanel.gameObject.SetActive(v.Phase==SupplyPhase.Minigame&&v.RuntimeFolk&&!handoff.gameObject.activeSelf);
             miniMine=mine&&v.Phase==SupplyPhase.Minigame;
-            if(v.Phase==SupplyPhase.Minigame){
-                miniLead.text=!miniMine?"Chờ "+p.Name:v.MiniStart<0?"Bấm đồng hồ để bắt đầu":"Bấm khi kim vào vùng vàng";
-                miniFeedback.text=(v.MiniOnly?"Cộng điểm qua các vòng.\n":$"Top {(v.Round>=7?4:3)} có quà ngẫu nhiên • Hạng 1 có thể nhận 2 món.\n")+string.Join("   •   ",System.Linq.Enumerable.Select(v.Players,(seat,i)=>
-                    v.MiniScores[i]<0?seat.Name+" —":seat.Name+" "+(v.MiniScores[i]/1000f).ToString("0.0")));
-                miniButton.Root.SetActive(miniMine);
-                miniZone.anchoredPosition=new Vector2(Mathf.Clamp(v.MiniTarget*MeterWidth-30,0,MeterWidth-61),0);
-            }
             if(v.Phase==SupplyPhase.Flight&&!mine)hint=p.Name+" đang chọn ô đáp.";
         }
 
         private readonly List<(RectTransform rect,Func<string> text)> hoverTips=new();
-        private readonly Sprite[] gearSprites=new Sprite[23];
+        private readonly Sprite[] gearSprites=new Sprite[26];
         private RectTransform tooltip;
         private Vector2? proofPointer;
         private TMP_Text tooltipText;
@@ -330,6 +395,22 @@ namespace Saban.UI
                 case 19:
                     Quad(-.73f,-.63f,.90f,1.26f);Line(-.28f,0,.72f,0,.081f);
                     Line(.72f,0,.42f,.30f,.081f);Line(.72f,0,.42f,-.30f,.081f);break;
+                case 23:
+                case 24:{
+                    // Two wave crests and a direction arrow; readable without colour.
+                    for(int row=0;row<2;row++){
+                        float y=-.26f-row*.38f;
+                        Line(-.8f,y,-.53f,y+.12f);Line(-.53f,y+.12f,0,y-.04f);
+                        Line(0,y-.04f,.53f,y+.12f);Line(.53f,y+.12f,.8f,y);
+                    }
+                    float tip=id==23?.84f:.09f, sign=id==23?1:-1;
+                    Line(0,.09f,0,.84f,.08f);
+                    Line(-.31f,tip-.29f*sign,0,tip,.08f);Line(0,tip,.31f,tip-.29f*sign,.08f);
+                    break;
+                }
+                case 25:
+                    Quad(-.71f,-.62f,1.42f,1.24f);Line(-.65f,.56f,.65f,-.56f);
+                    Line(-.65f,-.56f,.65f,.56f);break;
                 case 22:
                     Line(0,-.66f,-.62f,-.05f,.093f);Line(-.62f,-.05f,-.67f,.24f,.093f);
                     Line(-.67f,.24f,-.46f,.51f,.093f);Line(-.46f,.51f,-.23f,.54f,.093f);
@@ -366,24 +447,39 @@ namespace Saban.UI
             tooltipText.richText=false;
             tooltip.gameObject.SetActive(false);
         }
-        private static string Describe(SupplyItem item)=>Item(item)+(item switch {
-            SupplyItem.Bicycle=>" · Nhận 2 bao gạo cùng lúc ở kho; tự áp dụng khi nhận.",
+        private string Describe(SupplyItem item)=>Item(item)+(item switch {
+            SupplyItem.Bicycle=>RiverBoard?" · Chở 2 loại hàng khác nhau; mỗi kho nhận 1 kiện.":" · Nhận 2 bao gạo cùng lúc ở kho; tự áp dụng khi nhận.",
             SupplyItem.Priority=>" · Người được chọn trong tầm 3 ô đi ít hơn 2 bước ở lượt sau.",
             SupplyItem.Sand=>" · Người đi qua ô này dừng nếu vẫn còn bước.",
-            SupplyItem.Swap=>" · Đổi vị trí với người trong tầm 3 ô, giữ gạo đang chở.",
+            SupplyItem.Swap=>" · Đổi vị trí với người trong tầm 3 ô, giữ hàng đang chở.",
             SupplyItem.Plank=>" · Tự dùng để vượt bẫy cát hoặc đường lầy một lần.",
             SupplyItem.Pull=>" · Kéo người trong tầm 3 ô về phía bạn. Xem ô đáp trước khi dùng.",
             _=>""
         });
-        private string TileDescription(int i)=>(session.View.MapId==0?Places[i]:$"Ô {i+1:D2}")+" · "+(i==SupplyMap.HomeNode?"Ô xuất phát. Cũng là kho nhận gạo.":session.View.Tile(i) switch{
-            SupplyTile.Depot=>"Nhận gạo tại đây.",
-            SupplyTile.Delivery=>"Giao gạo để tính điểm.",
-            SupplyTile.Mud=>"Lượt sau đi ít hơn 2 bước.",
-            SupplyTile.Rest=>"Xóa hiệu ứng đi chậm.",
-            SupplyTile.Tools=>"Ô quà: dừng đúng ô để nhận một vật dụng.",
-            SupplyTile.Hazard=>"Ô bom · Dừng đúng ô: mất 1 máu. Hết máu sẽ về ô xuất phát.",
-            _=>"Ô đường đi."
-        });
+        private string TileDescription(int i)
+        {
+            var v=session.View;
+            if(RiverBoard){
+                int kind=SupplyRoomRules.CrateAt(i);
+                string gate="";
+                if(i==13||i==33)gate=SupplyRoomRules.Next(v.MapId,i,v.Round).Length>1?" · Đang mở":" · Vòng sau mở";
+                if(kind!=0)return PlaceAt(i)+gate+" · "+CrateList(kind)+
+                    ((v.DeliveredKinds&kind)!=0?" đã giao.":" · Dừng tại đây để nhận kiện.");
+                if(v.Tile(i)==SupplyTile.Delivery)return PlaceAt(i)+" · Điểm gửi về chợ.";
+                if(i==SupplyMap.HomeNode)return "Bến xuất phát · Qua cầu sang đê cao hoặc theo bến lấy trà.";
+                if(gate!="")return PlaceAt(i)+gate+".";
+            }
+            string name=RiverBoard?PlaceAt(i):v.MapId==0?Places[i]:$"Ô {i+1:D2}";
+            return name+" · "+(i==SupplyMap.HomeNode?"Ô xuất phát. Cũng là kho nhận gạo.":v.Tile(i) switch{
+                SupplyTile.Depot=>"Nhận gạo tại đây.",
+                SupplyTile.Delivery=>"Giao gạo để tính điểm.",
+                SupplyTile.Mud=>"Lượt sau đi ít hơn 2 bước.",
+                SupplyTile.Rest=>"Xóa hiệu ứng đi chậm.",
+                SupplyTile.Tools=>"Ô quà: dừng đúng ô để nhận một vật dụng.",
+                SupplyTile.Hazard=>"Ô bom · Dừng đúng ô: mất 1 máu. Hết máu sẽ về ô xuất phát.",
+                _=>"Ô đường đi."
+            });
+        }
         private void UpdateTooltip(Camera camera){
             bool show=boardWorld?.Exploring!=true;
             inventoryGroup.alpha=show?1:0;
@@ -409,14 +505,14 @@ namespace Saban.UI
                 }
             }
             if(detail==null&&hoverPawn>=0)detail=TargetDescription(hoverPawn);
-            if(detail==null&&boardWorld!=null&&camera!=null&&!miniPanel.gameObject.activeSelf&&!folkPanel.gameObject.activeSelf){
+            if(detail==null&&boardWorld!=null&&camera!=null&&!folkPanel.gameObject.activeSelf){
                 var v=session.View;
                 int i=OverUi(pointer)?-1:boardWorld.TileUnder(pointer);
                 int branch=MayShowGear()&&v.Phase==SupplyPhase.Fork?ForkBranchUnderPointer(v,pointer,i,eventCam):-1;
                 if(branch>=0){
                     if(RouteInspectHeld)detail=BranchTooltip(branch);
                 }else if(i>=0){
-                    bool isForkExit=v.Phase==SupplyPhase.Fork&&System.Array.IndexOf(SupplyMap.Next[v.Players[v.Active].Node],i)>=0;
+                    bool isForkExit=v.Phase==SupplyPhase.Fork&&System.Array.IndexOf(RouteOptions(v),i)>=0;
                     if(!isForkExit)detail=TileDescription(i)+((v.Traps&(1L<<i))!=0?" · Có bẫy cát.":"")+
                         (hoverCell==i?"\nBấm để đáp xuống.":"");
                 }
@@ -434,17 +530,7 @@ namespace Saban.UI
             tooltip.anchoredPosition=new Vector2(tx,-ty);
             tooltip.gameObject.SetActive(true);
         }
-        private void UpdateMinigame(){
-            PaintFolkHud();
-            if(!miniPanel.gameObject.activeInHierarchy)return;
-            var now=session.MiniProgress;
-            bool started=session.View.MiniStart>=0;
-            miniMarker.anchoredPosition=new Vector2(Mathf.Clamp01(now)*(MeterWidth-5),4);
-            miniIcon.sprite=GearSprite(started?11:18);
-            if(miniMine&&started)miniLead.text=now<0?"Chuẩn bị…":"Bấm ✓ hoặc Space trong vùng vàng";
-            miniButton.Button.interactable=miniMine&&(!started||now>=0);
 
-        }
     }
 }
 

@@ -21,6 +21,14 @@ namespace Saban.Core
 
         public static SupplyFolkKind ForRound(int round) => (SupplyFolkKind)((Math.Max(1, round) - 1) % 5);
 
+        public static string DisplayName(SupplyFolkKind kind)=>kind switch{
+            SupplyFolkKind.JumpRope=>"Nhảy dây",
+            SupplyFolkKind.TugOfWar=>"Kéo co",
+            SupplyFolkKind.MandarinSquares=>"Ô ăn quan",
+            SupplyFolkKind.BlindmansBuff=>"Bịt mắt bắt dê",
+            SupplyFolkKind.ThrowCon=>"Ném còn",
+            _=>"Trò chơi dân gian"
+        };
         public static double Duration(SupplyFolkKind kind) => kind switch
         {
             SupplyFolkKind.JumpRope => JumpBeatLength * JumpBeatCount,

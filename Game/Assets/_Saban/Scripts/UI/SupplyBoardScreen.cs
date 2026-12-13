@@ -43,7 +43,6 @@ namespace Saban.UI
         private RectTransform handoff;
         private TMP_Text handoffLabel;
         private int privateSeat=-1,privateRound=-1;
-        private static readonly string[] TileText={"","Kho gạo","Trạm giao gạo","Đường lầy · lượt sau chậm","Trạm nghỉ","Ô vật dụng"};
         private RectTransform rank,dice;
 
         private readonly Image[] dicePips=new Image[7];
@@ -58,6 +57,12 @@ namespace Saban.UI
         private TMP_Text[] names=new TMP_Text[6], deliveries=new TMP_Text[6];
         private SupplyBoardWorld boardWorld;
         private readonly RectTransform[] landmarkTags=new RectTransform[5];
+        private static readonly string[] ValleyTitles={"Cầu Mường Thanh","Sông Nậm Rốm","Đồi A1","Hầm Đờ Cát","Sân bay Mường Thanh"};
+        private static readonly string[] RiverTitles={"Cầu gỗ","Sông Bạch Đằng","Đò ngang","Bãi cạn","Chợ ven sông"};
+        private static readonly Vector3[] RiverSpots={
+            new(0,.9f,26),new(0,.54f,0),new(3,.85f,11.5f),new(0,.65f,-20),new(-25,.7f,-26)
+        };
+        private readonly TMP_Text[] landmarkLabels=new TMP_Text[5];
         private readonly Vector3[] landmarks={
             ValleyArt.MuongThanhBridgePoint, new Vector3(ValleyArt.SupplyRiverX(31),.38f,31), ValleyArt.A1Point, ValleyArt.HistoricRoofPoint, ValleyArt.AirfieldPoint
         };
@@ -115,11 +120,10 @@ namespace Saban.UI
             }
 
 
-            string[] titles={"Cầu Mường Thanh","Sông Nậm Rốm","Đồi A1","Hầm Đờ Cát","Sân bay Mường Thanh"};
             for(int i=0;i<landmarkTags.Length;i++){
                 float w=i==4?180:163;
-                var tag=Panel(map,titles[i],0,0,w,29,new Color32(28,42,34,233));
-                Text(tag,titles[i],15,Paper,1,0,w-2,29,true,TextAlignmentOptions.Center);
+                var tag=Panel(map,ValleyTitles[i],0,0,w,29,new Color32(28,42,34,233));
+                landmarkLabels[i]=Text(tag,ValleyTitles[i],15,Paper,1,0,w-2,29,true,TextAlignmentOptions.Center);
                 landmarkTags[i]=tag;tag.gameObject.SetActive(false);
             }
 
@@ -138,7 +142,7 @@ namespace Saban.UI
             rank=Panel(play,"Roster and progress",19,18,202,220,dark);
             rankTitle=Text(rank,"TIẾP TẾ",14,Gold,12,7,92,27,true);
             guide=Text(rank,"",14,Paper,100,7,90,27,true,TextAlignmentOptions.MidlineRight);
-            Tip(guide.rectTransform,()=>$"Đã giao {session.View.Delivered}/{session.View.Goal} bao gạo.");
+            Tip(guide.rectTransform,GoalTip);Tip(rankTitle.rectTransform,GoalTip);
             roster=UiKit.Box("Scores",rank,8,37,186,132);
             for(int i=0;i<6;i++){
                 var row=Panel(roster,"Player "+i,0,i*23,186,21,new Color32(55,67,48,210));
@@ -149,11 +153,20 @@ namespace Saban.UI
                 names[i]=label;
                 deliveries[i]=Text(row,"",14,Gold,147,0,31,21,true,TextAlignmentOptions.Center);
                 int seat=i;
-                Tip(row,()=>session.View.Players[seat].Name+" · Đã giao "+session.View.Players[seat].Delivered+" bao");
+                Tip(row,()=>session.View.Players[seat].Name+(session.View.MiniOnly?" · Điểm minigame":
+                    " · Đã giao "+session.View.Players[seat].Delivered+(RiverBoard?" kiện":" bao")));
             }
             var badge=Panel(play,"Cycle badge",1454,18,127,32,dark);
             round=Text(badge,"",15,Paper,4,0,119,32,true,TextAlignmentOptions.Center);
-            Tip(badge,()=>"Mường Thanh · 1954");
+            Tip(badge,()=>{
+                var v=session.View;
+                if(v.MiniOnly)return "Minigame";
+                string mapName=RiverBoard?"Sông Bạch Đằng":BoardNames[v.MapId]+" · 1954";
+                if(!v.RuntimeFolk||v.Round<2||v.MiniWinnerRound!=v.Round-1||v.MiniRanks.Length!=v.Players.Length||
+                    v.Phase==SupplyPhase.Minigame)return mapName;
+                var order=Enumerable.Range(0,v.Players.Length).OrderBy(i=>v.MiniRanks[i]).Select(i=>v.Players[i].Name);
+                return mapName+"\nThứ tự lượt: "+string.Join(" → ",order);
+            });
 
             compactDock=Panel(play,"Turn dock",710,824,180,56,new Color32(20,31,24,220));
             turn=Text(compactDock,"",15,Paper,9,0,159,55,true);
@@ -173,7 +186,7 @@ namespace Saban.UI
             right=Slot(branches,"Chọn lối xanh",51,()=>Choose(1));Icon(right,13).color=new Color32(165,226,130,255);
             Tip(left.Rect,()=>BranchDescription(0));
             Tip(right.Rect,()=>BranchDescription(1));
-            primary=Slot(compactDock,"Nhận hoặc giao gạo",8,DoPrimary);primaryIcon=Icon(primary,14);
+            primary=Slot(compactDock,"Nhận hoặc giao hàng",8,DoPrimary);primaryIcon=Icon(primary,14);
             Tip(primary.Rect,ActionDescription);
             pass=Slot(compactDock,"Kết thúc lượt",54,()=>TakeMove(SupplyMove.End));Icon(pass,13);
             Tip(pass.Rect,()=>"Kết thúc lượt, giữ lại món đồ chưa dùng.");
@@ -214,12 +227,12 @@ namespace Saban.UI
         private string BranchDescription(int index){
             var v=session.View;
             if(v.Phase!=SupplyPhase.Fork)return "";
-            int[] paths=SupplyMap.Next[v.Players[v.Active].Node];
+            int[] paths=RouteOptions(v);
             return index<paths.Length?BranchTooltip(paths[index],index==0?" · ←":" · →"):"";
         }
         private void Choose(int index){
             var v=session.View;if(v.Phase!=SupplyPhase.Fork || v.Active>=v.Players.Length)return;
-            int[] paths=SupplyMap.Next[v.Players[v.Active].Node];if(index<paths.Length)TakeMove(SupplyMove.Branch,paths[index]);
+            int[] paths=RouteOptions(v);if(index<paths.Length)TakeMove(SupplyMove.Branch,paths[index]);
         }
         private void DoPrimary(){
             if(session.View.RescuePending)return;
@@ -253,9 +266,11 @@ namespace Saban.UI
             turn.fontSize=ended?15:13;
             turn.rectTransform.sizeDelta=new Vector2(ended?225:126,55);
             round.text=ended?"ĐÃ KẾT THÚC":$"Vòng {v.Round}/{v.RoundLimit}";
-            turn.text=ended?(v.GoalMet?"Cả nhóm hoàn thành!":"Chưa giao đủ gạo"):(mine?$"Lượt của {p.Name}":$"Chờ {p.Name}");
+            turn.text=ended?(v.GoalMet?"Cả nhóm hoàn thành!":RiverBoard?"Chưa đủ 3 loại hàng":"Chưa giao đủ gạo"):(mine?$"Lượt của {p.Name}":$"Chờ {p.Name}");
 
-            rankTitle.text=v.MiniOnly?"MINIGAME":"TIẾP TẾ";
+            rankTitle.text=v.MiniOnly?"MINIGAME":RiverBoard?"GIAO HÀNG":"TIẾP TẾ";
+            var boardLabels=RiverBoard?RiverTitles:ValleyTitles;
+            for(int i=0;i<landmarkLabels.Length;i++)landmarkLabels[i].text=boardLabels[i];
             if(ended&&v.MiniOnly){
                 int max=v.Players.Max(x=>x.MiniTotal);
                 turn.text="Thắng: "+string.Join(", ",v.Players.Where(pawn=>pawn.MiniTotal==max).Select(pawn=>pawn.Name));
@@ -269,7 +284,7 @@ namespace Saban.UI
 
             hint= ended ? (v.MiniOnly?"Tổng điểm minigame":"Giao nhiều nhất: "+string.Join(", ",v.Players.Where(x=>x.Delivered==v.Players.Max(a=>a.Delivered)).Select(x=>x.Name))) :
                 v.Phase switch {SupplyPhase.Roll=>mine?"Bấm gieo. Quân tự đi.":"Chờ tới lượt bạn.",SupplyPhase.Walking=>"Đang đi tự động.",
-                    SupplyPhase.Fork=>mine?"Hai lối đang sáng. Chọn một lối.":"Đang chọn lối.",_=>Places[p.Node]+(mine?" • Chọn một hành động.":"")};
+                    SupplyPhase.Fork=>mine?"Hai lối đang sáng. Chọn một lối.":"Đang chọn lối.",_=>PlaceAt(p.Node)+(mine?" • Chọn một hành động.":"")};
             roll.Root.SetActive(mine&&v.Phase==SupplyPhase.Roll);
             if(v.Phase==SupplyPhase.Walking&&shownPhase==SupplyPhase.Roll)rolledAt=Time.unscaledTime;
             shownPhase=v.Phase;
@@ -279,7 +294,7 @@ namespace Saban.UI
             rollText.text=v.Left.ToString();
             branches.gameObject.SetActive(mine&&!revealing&&v.Phase==SupplyPhase.Fork);
             if(branches.gameObject.activeSelf){
-                var exits=SupplyMap.Next[p.Node];
+                var exits=RouteOptions(v);
                 for(int j=0;j<exits.Length;j++){
                     var option=mapActions[exits[j]];
                     BrushChoice(option,j==1);
@@ -288,13 +303,16 @@ namespace Saban.UI
                 }
                 BrushChoice(left,false); BrushChoice(right,true);
             }
-            bool taking=v.Tile(p.Node)==SupplyTile.Depot&&p.Cargo<(p.Item==SupplyItem.Bicycle?2:1);
-            bool giving=v.Tile(p.Node)==SupplyTile.Delivery&&p.Cargo>0;
+            int capacity=p.Item==SupplyItem.Bicycle?2:1;
+            bool taking=v.Tile(p.Node)==SupplyTile.Depot&&(RiverBoard?
+                SupplyRoomRules.CanTakeCrate(p.Node,p.CargoKinds,v.DeliveredKinds,capacity):p.Cargo<capacity);
+            bool giving=v.Tile(p.Node)==SupplyTile.Delivery&&(RiverBoard?
+                SupplyRoomRules.CanDeliverCrate(p.CargoKinds,v.DeliveredKinds):p.Cargo>0);
             RefreshItems(v,p,mine,taking,giving);
             if(mine&&!ended&&!(roll.Root.activeSelf||rollText.gameObject.activeSelf||
                 branches.gameObject.activeSelf||primary.Root.activeSelf||pass.Root.activeSelf))compactDock.gameObject.SetActive(false);
             float rowBar=42+v.Players.Length*23;
-            rank.sizeDelta=new Vector2(202,rowBar+2);
+            ShowRiverHud(v,rowBar);
             for(int j=0;j<names.Length;j++){
                 var row=names[j].transform.parent.gameObject;row.SetActive(j<v.Players.Length);
                 if(j>=v.Players.Length)continue;
@@ -313,7 +331,7 @@ namespace Saban.UI
         private void LateUpdate(){
             UpdateSettingsHotkey();
             if(play.gameObject.activeSelf&&lastRevealing!=session.ShowingRoll)Refresh();
-            UpdateMinigame();
+            PaintFolkHud();
             if(dice.gameObject.activeInHierarchy){
                 float elapsed=Time.unscaledTime-rolledAt;
                 PaintDie(elapsed<.32f?1+((int)(elapsed*27)%6):session.View.Roll);
@@ -338,7 +356,7 @@ namespace Saban.UI
         private void UpdateLandmarks(Camera camera){
             for(int i=0;i<landmarkTags.Length;i++){
                 var tag=landmarkTags[i];
-                var v=camera.WorldToViewportPoint(landmarks[i]);
+                var v=camera.WorldToViewportPoint(RiverBoard?RiverSpots[i]:landmarks[i]);
                 float x=v.x*Width,y=(1-v.y)*Height;
                 if(canvas.renderMode==RenderMode.ScreenSpaceOverlay&&
                     RectTransformUtility.ScreenPointToLocalPointInRectangle(stage,
@@ -346,7 +364,7 @@ namespace Saban.UI
                 {x=local.x+Width*.5f;y=Height*.5f-local.y;}
                 var mouse=Mouse.current;
                 var labelPoint=new Vector2(v.x*Screen.width,v.y*Screen.height);
-                bool visible=play.gameObject.activeSelf&&!SettingsOpen&&!session.View.MiniOnly&&mouse!=null&&
+                bool visible=play.gameObject.activeSelf&&!SettingsOpen&&!session.View.MiniOnly&&session.View.Phase!=SupplyPhase.Minigame&&mouse!=null&&
                     (mouse.position.ReadValue()-labelPoint).sqrMagnitude<32*32&&v.z>0&&x>225&&x<Width-100&&y>70&&y<750;
                 tag.gameObject.SetActive(visible);
                 if(visible)tag.anchoredPosition=new Vector2(x-tag.sizeDelta.x*.5f,-y+(i==3?61:35));
@@ -363,11 +381,17 @@ namespace Saban.UI
                 session.PickCharacter(4);
                 session.ReadyLobby(true);
             }
-            bool options=Environment.GetCommandLineArgs().Contains("-supply-lobby-config-proof");
+            bool tide=Environment.GetCommandLineArgs().Contains("-supply-bach-lan-proof");
+            bool options=!tide&&Environment.GetCommandLineArgs().Contains("-supply-lobby-config-proof");
+            bool sawHigh=false,sawLow=false;
+            int rankedRound=1;
+            int preset=tide?SupplyRoomRules.BachDangMap:1;
             if(server){
                 if(!session.MayStart||session.Seated!=expected){Application.Quit(42);yield break;}
-                if(options){
-                    session.SetLobbyMap(1);session.SetLobbyRounds(5);session.SetLobbyMode(true);session.PickCharacter(5);
+                if(options||tide){
+                    session.SetLobbyMap(preset);session.SetLobbyRounds(5);
+                    if(options)session.SetLobbyMode(true);
+                    session.PickCharacter(5);
                     while(!session.MayStart&&Time.unscaledTimeAsDouble<timeout)yield return null;
                     if(!session.MayStart){Application.Quit(69);yield break;}
                 }
@@ -376,13 +400,43 @@ namespace Saban.UI
             int phaseCount=0;
             while(Time.unscaledTimeAsDouble<timeout&&session.View.Phase!=SupplyPhase.Finished){
                 var v=session.View;
-                if(options&&!server&&v.Phase==SupplyPhase.Lobby&&session.Rules.Map==1&&session.Rules.MiniOnly&&session.Rules.Rounds==5){
+                if((options||tide)&&!server&&v.Phase==SupplyPhase.Lobby&&session.Rules.Map==preset&&session.Rules.MiniOnly==options&&session.Rules.Rounds==5){
                     var me=session.RoomSeats.FirstOrDefault(p=>p.Client==session.RoomLocalId);
                     if(me!=null&&!me.Ready)session.ReadyLobby(true);
                 }
-                if(options&&v.Phase!=SupplyPhase.Lobby&&
-                    (v.MapId!=1||v.RoundLimit!=5||!v.MiniOnly||v.Players[0].Character!=5||v.Players.Skip(1).Any(p=>p.Character!=4))){
+                if((options||tide)&&v.Phase!=SupplyPhase.Lobby&&
+                    (v.MapId!=preset||v.RoundLimit!=5||v.MiniOnly!=options||v.Players[0].Character!=5||v.Players.Skip(1).Any(p=>p.Character!=4))){
                     Debug.LogError("[Lobby network] Rules or selected avatars differ");Application.Quit(71);yield break;
+                }
+                if(tide&&v.Phase!=SupplyPhase.Lobby){
+                    bool high=SupplyRoomRules.TideHigh(v.Round);
+                    if(v.Goal!=3||v.Delivered!=SupplyRoomRules.CrateCount(v.DeliveredKinds)||
+                        high!=(v.Round%2==1)||!v.RuntimeFolk||v.Players.Length!=expected||
+                        SupplyRoomRules.Next(v.MapId,13,v.Round).Contains(18)!=high||
+                        SupplyRoomRules.Next(v.MapId,33,v.Round).Contains(46)==high||
+                        (v.Phase!=SupplyPhase.Minigame&&(!tideBadge.gameObject.activeSelf||tideLabel.text!=(high?"Triều cao":"Triều thấp")))){
+                        Debug.LogError("[Tide LAN] Invalid phase, cargo goal, gate or tide");Application.Quit(84);yield break;
+                    }
+                    if(!server){
+                        for(int i=0;i<v.Players.Length;i++){
+                            if(i==session.LocalPlayer&&session.LocalTurn)continue;
+                            var remote=v.Players[i];
+                            if(remote.Cargo!=0||remote.CargoKinds!=0||remote.Item!=SupplyItem.None||remote.HasBox||
+                                remote.Offer!=SupplyItem.None||(remote.Gifts!=null&&remote.Gifts.Length!=0)){
+                                Debug.LogError("[Tide LAN] Private cargo or inventory exposed");Application.Quit(85);yield break;
+                            }
+                        }
+                    }
+                    if(v.Round>rankedRound){
+                        if(v.MiniWinnerRound!=v.Round-1||v.MiniWinner!=v.Active||v.MiniRanks.Length!=expected||v.MiniRanks[v.Active]!=1){
+                            Debug.LogError($"[Tide LAN] Round {v.Round} began out of rank order: active={v.Active}, winner={v.MiniWinner}");
+                            Application.Quit(89);yield break;
+                        }
+                        rankedRound=v.Round;
+                        Debug.Log($"[Tide LAN] Round {v.Round} winner led turn: {v.Active} PASS");
+                    }
+                    if(v.Round==1&&high)sawHigh=true;
+                    if(v.Round==2&&!high)sawLow=true;
                 }
                 if(session.LocalTurn){
                     if(v.Phase==SupplyPhase.Roll){session.Act(SupplyMove.Roll);phaseCount++;}
@@ -403,6 +457,14 @@ namespace Saban.UI
                 yield return new WaitForSecondsRealtime(.09f);
             }
             if(session.View.Phase!=SupplyPhase.Finished||phaseCount<1){Application.Quit(43);yield break;}
+            if(tide){
+                var final=session.View;
+                if(!sawHigh||!sawLow||final.MapId!=SupplyRoomRules.BachDangMap||final.RoundLimit!=5||
+                   (final.Round!=5&&!final.GoalMet)||final.Delivered!=SupplyRoomRules.CrateCount(final.DeliveredKinds)){
+                    Debug.LogError("[Tide LAN] Incomplete tide transition or invalid ending");Application.Quit(86);yield break;
+                }
+                Debug.Log($"[Tide LAN] PASS map={final.MapId} round={final.Round} revision={final.Revision} crates={final.DeliveredKinds} public={string.Join(",",final.Players.Select(p=>$"{p.Node}/{p.Delivered}/{p.MiniTotal}"))}");
+            }
             if(options)Debug.Log($"[Lobby network] Preset 1, six skins supported, selected 5/4, mini only, rounds={session.View.Round} PASS");
             Debug.Log($"[Supply LAN] PASS host={server} rounds={session.View.Round} delivered={session.View.Delivered} scores={string.Join(",",session.View.Players.Select(x=>x.Delivered))}");
             yield return new WaitForSecondsRealtime(server?1.0f:.2f);Application.Quit(0);
@@ -419,6 +481,44 @@ namespace Saban.UI
             if(args.Contains("-supply-banner-proof")){
                 boardWorld?.StageCoverArt();canvas.enabled=false;
                 yield return new WaitForSecondsRealtime(1f);
+            }else if(args.Contains("-supply-bach-lobby-proof")){
+                practiceLobby=true;seats=6;practiceLook=1;
+                practiceRules.Map=1;practiceRules.Rounds=5;practiceRules.MiniOnly=false;
+                Refresh();
+                hostSettings[1].Button.onClick.Invoke();
+                yield return new WaitForSecondsRealtime(.65f);
+                if(!roomPage.gameObject.activeInHierarchy||practiceRules.Map!=SupplyRoomRules.BachDangMap||
+                    mapOption.text!="Bạch Đằng"||boardPostcards[practiceRules.Map]==null||
+                    boardPostcard.texture!=boardPostcards[practiceRules.Map]||lobbyCards.Any(c=>c.Pixels==null||!c.Portrait.enabled)){
+                    Debug.LogError("[Tide lobby] Bạch Đằng selection or postcard missing");Application.Quit(81);yield break;
+                }
+                Debug.Log("[Tide lobby] Arrow from Nậm Rốm, Bạch Đằng postcard and six portraits PASS");
+            }else if(args.Contains("-supply-bach-tide-proof")){
+                int tideArgument=Array.IndexOf(args,"-supply-bach-tide-proof")+1;
+                if(tideArgument>=args.Length||(args[tideArgument]!="high"&&args[tideArgument]!="low")){
+                    Debug.LogError("[Tide HUD] Expected high or low");Application.Quit(82);yield break;
+                }
+                bool high=args[tideArgument]=="high";
+                session.PrepareTideProof(high);
+                int focus=Array.IndexOf(args,"-supply-bach-focus");
+                if(focus>=0&&focus+1<args.Length&&int.TryParse(args[focus+1],out int node))
+                    boardWorld?.ProofBoardView(Mathf.Clamp(node,-1,SupplyMap.CellCount-1),session.View.Round);
+                yield return new WaitForSecondsRealtime(1.46f);
+                var river=session.View;
+                if(!RiverBoard||!tideBadge.gameObject.activeInHierarchy||!marketStatus.gameObject.activeInHierarchy||
+                    tideLabel.text!=(high?"Triều cao":"Triều thấp")||boardWorld==null||boardWorld.MarkedCount!=SupplyMap.CellCount||
+                    SupplyRoomRules.Next(river.MapId,13,river.Round).Contains(18)!=high||
+                    SupplyRoomRules.Next(river.MapId,33,river.Round).Contains(46)==high){
+                    Debug.LogError("[Tide HUD] Unexpected map, gate, tide or missing tile");Application.Quit(83);yield break;
+                }
+                Canvas.ForceUpdateCanvases();
+                proofPointer=RectTransformUtility.WorldToScreenPoint(null,tideBadge.TransformPoint(tideBadge.rect.center));
+                UpdateTooltipAt(Camera.main,proofPointer.Value);
+                if(!tooltip.gameObject.activeSelf||!tooltipText.text.Contains(high?"đi đò":"qua bãi cạn")){
+                    Debug.LogError("[Tide HUD] Hover information missing");Application.Quit(87);yield break;
+                }
+                if(!args.Contains("-supply-tide-hover")){proofPointer=Vector2.zero;tooltip.gameObject.SetActive(false);}
+                Debug.Log($"[Tide HUD] {tideLabel.text}, {boardWorld.MarkedCount} marked tiles, active gate and hover PASS");
             }else if(args.Contains("-supply-room-proof")){
                 practiceLobby=true;practiceLook=4;seats=6;
                 practiceRules.Map=1;practiceRules.Rounds=5;practiceRules.MiniOnly=false;
@@ -555,6 +655,13 @@ namespace Saban.UI
                     if(!tooltip.gameObject.activeSelf||!tooltipText.text.Contains("Kéo bạn")){Application.Quit(55);yield break;}
                     Debug.Log("[Compact HUD] Private item hover PASS");
                     if(mode=="hud-use"){
+                        // The proof fixture just published new tile positions: let the real presentation settle first.
+                        float until=Time.realtimeSinceStartup+.8f;
+                        while(!boardWorld.ReadyForPawnMotionProof&&Time.realtimeSinceStartup<until)yield return null;
+                        if(!boardWorld.VerifyPawnMotion(out var gaitProof)){
+                            Debug.LogError("[Pawn motion] FAIL · "+gaitProof);Application.Quit(88);yield break;
+                        }
+                        Debug.Log("[Pawn motion] PASS · "+gaitProof);
                         proofPointer=null;
                         itemAction.Button.onClick.Invoke();
                         yield return new WaitForSecondsRealtime(.15f);
@@ -637,7 +744,7 @@ namespace Saban.UI
                         }
                     }
                 }else yield return new WaitForSecondsRealtime(mode=="mini"?1.51f:.63f);
-                if(mode=="mini"&&!miniPanel.gameObject.activeSelf || mode=="flight"&&!flightPanel.gameObject.activeSelf ||
+                if((mode=="mini"||mode=="mini-ready")&&(!session.View.RuntimeFolk||!folkPanel.gameObject.activeSelf) || mode=="flight"&&!flightPanel.gameObject.activeSelf ||
                    mode=="pull"&&!chooseItemPanel.gameObject.activeSelf || mode=="trap"&&session.View.Traps==0){
                     Application.Quit(29);yield break;
                 }

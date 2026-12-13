@@ -17,14 +17,29 @@ namespace Saban.Visuals
         private static readonly int[] Signs = { -1, 1 };
         private static int Dark(int rgb, float ratio = .72f) => ToyMesh.Rgb(Generals.Darker(ToyMesh.Ink(rgb),ratio));
 
-        public GeneralFigure(General general, Transform parent, bool miniature)
+        public GeneralFigure(General general, Transform parent, bool miniature, bool boardRig = false)
         {
             g = general;
             prop = g.Prop;
             Root = new GameObject(g.Name).transform;
             Root.SetParent(parent,false);
             var body = new ToyMesh(miniature ? 8 : 20);
-            Body(body);
+            Body(body,boardRig);
+            if(boardRig){
+                foreach(int side in Signs){
+                    var leg=new ToyMesh(8);
+                    BootLeg(leg,side,Dark(g.Coat,.78f),0x57302b);
+                    leg.Emit(side<0?"Board leg L":"Board leg R",Root,V(.184f*side,.51f,0));
+                }
+                Face(body);
+                Eyes(body);
+                Hat(body);
+                body.Emit("Board torso",Root);
+                var hands=new ToyMesh(8);
+                Accessory(hands);
+                arms=hands.Emit("Board hands",Root,V(0,1,0));
+                return;
+            }
             if (miniature)
             {
                 Face(body);
@@ -63,21 +78,23 @@ namespace Saban.Visuals
             eyes.localScale = V(1,portrait ? 1 : Mathf.Lerp(.07f,1,Mathf.SmoothStep(0,1,blink/.105f)),1);
         }
 
-        private void Body(ToyMesh m)
+        private void BootLeg(ToyMesh m,int s,int trousers,int boot)
+        {
+            float x = .184f*s;
+            m.Puff(trousers,x,.448f,0,.15f,.244f,.163f,s*5,.8f);
+            m.Puff(0x38252b,x,.145f,.066f,.176f,.063f,.234f,0,.57f);
+            m.Puff(boot,x,.211f,.058f,.173f,.123f,.221f,0,.72f,68);
+            m.Rod(boot,V(x,.2f,0),V(x,.365f,0),.15f,.166f);
+            m.Rod(0x9d5530,V(x,.313f,0),V(x,.362f,0),.172f);
+            m.Puff(Gold,x+.065f*s,.337f,.152f,.04f,.028f,.013f,0,.5f,85,s*22);
+            for (int k=0;k<2;k++)
+                m.Puff(0xd49958,x,.255f+k*.038f,.269f-k*.028f,.064f,.012f,.016f);
+        }
+
+        private void Body(ToyMesh m,bool separateLegs=false)
         {
             int trousers = Dark(g.Coat,.78f), boot = prop == Shovel || prop == Spyglass ? Navy : 0x57302b;
-            foreach (int s in Signs)
-            {
-                float x = .184f*s;
-                m.Puff(trousers,x,.448f,0,.15f,.244f,.163f,s*5,.8f);
-                m.Puff(0x38252b,x,.145f,.066f,.176f,.063f,.234f,0,.57f);
-                m.Puff(boot,x,.211f,.058f,.173f,.123f,.221f,0,.72f,68);
-                m.Rod(boot,V(x,.2f,0),V(x,.365f,0),.15f,.166f);
-                m.Rod(0x9d5530,V(x,.313f,0),V(x,.362f,0),.172f);
-                m.Puff(Gold,x+.065f*s,.337f,.152f,.04f,.028f,.013f,0,.5f,85,s*22);
-                for (int k=0;k<2;k++)
-                    m.Puff(0xd49958,x,.255f+k*.038f,.269f-k*.028f,.064f,.012f,.016f);
-            }
+            if(!separateLegs)foreach(int s in Signs)BootLeg(m,s,trousers,boot);
             m.Rod(trousers,V(0,.493f,0),V(0,.56f,0),.368f,.353f);
             m.Rod(g.Coat,V(0,.527f,0),V(0,1.107f,0),.371f,.311f);
             m.Puff(g.Coat,0,1.08f,0,.33f,.136f,.315f);

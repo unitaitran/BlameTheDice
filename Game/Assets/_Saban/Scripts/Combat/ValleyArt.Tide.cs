@@ -1,0 +1,221 @@
+using System;
+using UnityEngine;
+
+namespace Saban.Combat
+{
+    // Original, fictional four-district port. The water line, the deck and the pawns
+    // share one height function; the board graph (not the art) decides legal moves.
+    public sealed partial class ValleyArt
+    {
+        private bool tidal;
+        private Transform tideSurface,ebbOnly,floodOnly,riverBoats;
+        private int tideState=-1;
+
+        public static Vector2[] EstuaryCourse(Vector2[] cells,int a,int b)
+        {
+            Vector2 p=cells[a],q=cells[b],d=q-p,side=new Vector2(d.y,-d.x).normalized;
+            int steps=Mathf.Max(6,Mathf.CeilToInt(d.magnitude*2));
+            var path=new Vector2[steps+1];
+            float bend=a/15==b/15?.32f:a==13&&b==18?2.7f:0;
+            for(int i=1;i<steps;i++){
+                float t=i/(float)steps;
+                path[i]=p+d*t+side*(bend*Mathf.Sin(t*Mathf.PI));
+            }
+            path[0]=p;path[steps]=q;
+            return path;
+        }
+
+        private static float Ramp(float v,float low,float high)=>
+            Mathf.SmoothStep(0,1,Mathf.InverseLerp(low,high,v));
+
+        private static float TideBench(float x,float z)
+        {
+            float north=Ramp(z,-6.5f,6.5f),east=Ramp(x,-6.5f,6.5f);
+            return .63f+.12f*north+2.03f*east*north-.105f*east*(1-north);
+        }
+
+        private static float TidalHeight(float x,float z)
+        {
+            float ax=Mathf.Abs(x),az=Mathf.Abs(z),bench=TideBench(x,z);
+            float bank=Ramp(ax,3.2f+.79f*Mathf.Sin(z*.28f+x*.81f),7);
+            float creek=Ramp(az,2.6f+1.04f*Mathf.Sin(x*.23f+z*.74f),7);
+            float height=Mathf.Lerp(-.79f,bench,Mathf.Min(bank,creek));
+            float sand=(1-Ramp(Mathf.Abs(z+20+.10f*x),.94f,2.32f))*(1-Ramp(ax,4.8f,7f));
+            height=Mathf.Lerp(height,.088f,sand);
+            // Tidal pools stay inside the south-eastern ring, clear of every playable space.
+            float inlet=new Vector2((x-26)*.86f,z+26).magnitude+.67f*Mathf.Sin(x*.93f+z*.37f);
+            height-=.73f*(1-Ramp(inlet,5.4f,9.1f));
+            float outer=Mathf.Max(ax,az);
+            height+=Ramp(outer,46,52)*(.42f+.62f*Mathf.Sin(x*.38f+z*.24f))*bank*creek;
+            return Mathf.Lerp(height,-1.25f,Ramp(outer,50+3*Mathf.Sin(x*.31f+z*.23f),62));
+        }
+
+        public float TideRoadY(Vector2 p)
+        {
+            float cross=Mathf.Min(Mathf.Abs(p.x),Mathf.Abs(p.y));
+            if(cross>=7.24f||Mathf.Abs(p.y+20+.1f*p.x)<2.15f)
+                return Ground(p.x,p.y).y;
+            return TideBench(p.x,p.y)+.11f*(1-Ramp(cross,5.95f,7.24f));
+        }
+
+        public static ValleyArt PaintEstuary(Transform parent,Shader shader,Vector2[] spaces,
+            int[][] links,Func<int,int,Vector2[]> route)
+        {
+            var art=new GameObject("Bạch Đằng • tidal port").AddComponent<ValleyArt>();
+            art.transform.SetParent(parent,false);
+            art.tidal=true;
+            art.Initialise(shader);
+            for(int i=0;i<spaces.Length;i++){
+                foreach(int j in links[i]){
+                    var path=route(i,j);
+                    for(int k=1;k<path.Length;k++)art.Trail(path[k-1],path[k],1.43f);
+                    if(i/15!=j/15&&i!=13&&i!=33)art.Crossing(path,false);
+                }
+            }
+            art.Flush("Four timber crossings");
+            art.PortDistricts(spaces,links);
+            var flood=route(13,18);var ebb=route(33,46);
+            art.Crossing(flood,true);
+            art.Gate(flood,false);
+            art.Gate(ebb,true);
+            art.floodOnly=art.Flush("Flood • ferry deck open, sandbar closed",true,null,false);
+            art.Gate(ebb,false);
+            art.Gate(flood,true);
+            art.CollectShells(ebb);
+            art.ebbOnly=art.Flush("Ebb • sandbar open, ferry closed",true,null,false);
+            var surface=new Mesh{
+                name="Brackish water",
+                vertices=new[]{P(-210,0,-210),P(-210,0,210),P(210,0,210),P(210,0,-210)},
+                triangles=new[]{0,1,2,0,2,3},
+                colors32=new Color32[4]
+            };
+            surface.RecalculateNormals();
+            art.tideSurface=art.Attach(surface,art.timber,false,null);
+            art.Finish();
+            art.SetEstuaryTide(true);
+            return art;
+        }
+
+        public void SetEstuaryTide(bool high)
+        {
+            int key=high?1:0;
+            if(key==tideState)return;
+            tideState=key;
+            float level=high?.295f:-.124f;
+            tideSurface.localPosition=riverBoats.localPosition=Up*level;
+            earth.SetFloat("_Tide",level);
+            ebbOnly.gameObject.SetActive(!high);
+            floodOnly.gameObject.SetActive(high);
+            Debug.Log($"[Estuary] high={high} water={level:F3} ferry={floodOnly.gameObject.activeSelf} flats={ebbOnly.gameObject.activeSelf}");
+        }
+
+        private void Crossing(Vector2[] path,bool ferry)
+        {
+            Vector3 lastL=default,lastR=default;
+            int count=0;
+            for(int k=1;k<path.Length;k++){
+                Vector2 p=path[k],q=path[k-1];
+                if(Mathf.Min(Mathf.Abs(p.x),Mathf.Abs(p.y))>7.45f)continue;
+                Vector2 d=(p-q).normalized;
+                Vector3 side=At(new Vector2(d.y,-d.x));
+                float len=(p-q).magnitude,ya=Mathf.Atan2(d.x,d.y)*Mathf.Rad2Deg;
+                float a=TideRoadY(q),b=TideRoadY(p);
+                Vector3 pos=At((p+q)*.5f,(a+b)*.5f);
+                float tilt=-Mathf.Atan2(b-a,len)*Mathf.Rad2Deg;
+                float width=ferry?1.72f:1.42f;
+                bool onboard=ferry&&Mathf.Abs(pos.x)<3.71f;
+                int wood=(k%5) switch{0=>0xB7834D,2=>0x956139,3=>0xAA7048,_=>0xAE7F51};
+                if(onboard)wood=k%3==0?0xC16B42:0xCC8F4D;
+                Beam(pos-Up*.071f,P(2*width,.144f,len+.047f),wood,ya,tilt);
+                for(int sign=-1;sign<=1;sign+=2){
+                    var rail=pos+side*((width-.10f)*sign);
+                    Beam(rail-Up*.18f,P(.26f,.31f,len+.09f),0x654232,ya,tilt);
+                    if(count%4!=0)continue;
+                    Twig(rail-Up*(onboard?.13f:rail.y+1),rail+Up*.65f,.115f,.086f,0x704735,7,true);
+                    Twig(rail+Up*.49f,rail+Up*.59f,.109f,.109f,0xE4BC79,7,true);
+                    if(count>0)Twig((sign<0?lastL:lastR)+Up*.43f,rail+Up*.43f,.038f,.039f,0xB78D60,5);
+                    if(sign<0)lastL=rail;else lastR=rail;
+                }
+                count++;
+            }
+            if(ferry)MooredFerry(path);
+        }
+
+        // A moored ferry, not a second fixed bridge. The walk surface and centerline
+        // remain exactly the same; the curved hull, sail and fenders sit outside it.
+        private void MooredFerry(Vector2[] path)
+        {
+            int middle=1;
+            for(int i=2;i<path.Length-1;i++)if(Mathf.Abs(path[i].x)<Mathf.Abs(path[middle].x))middle=i;
+            Vector2 p=path[middle],d=(path[middle+1]-path[middle-1]).normalized;
+            float yaw=Mathf.Atan2(-d.y,d.x)*Mathf.Rad2Deg;
+            pose=Matrix4x4.TRS(At(p),Quaternion.Euler(0,yaw,0),Vector3.one);
+            Vector3 Wall(float t,int sign,bool top){
+                float deck=TideRoadY(p+d*(t*3.75f));
+                return P(t*(top?3.75f:3.12f),top?deck+.085f:.12f,sign*(top?2.21f:1.80f)*(1-.27f*t*t));
+            }
+            for(int j=-1;j<=1;j+=2)
+            for(int k=0;k<16;k++){
+                float a=(k-8)/8f,b=(k-7)/8f;
+                Vector3 lo=Wall(a,j,false),hi=Wall(a,j,true),lo2=Wall(b,j,false),hi2=Wall(b,j,true);
+                Color32 bottom=Ink(0x492D24),rim=Ink(k%2==0?0xA0412B:0x8C3323);
+                if(j<0)Face(lo,hi,hi2,lo2,bottom,rim,rim,bottom);
+                else Face(lo2,hi2,hi,lo,bottom,rim,rim,bottom);
+                Twig(hi,hi2,.095f,.095f,0xE2A457,6,true);
+                Twig(Vector3.Lerp(hi,lo,.32f),Vector3.Lerp(hi2,lo2,.32f),.064f,.064f,0xE6AE5B);
+                var seam=hi-P(0,.09f,j*.72f);
+                var seam2=hi2-P(0,.09f,j*.72f);
+                if(j<0)Quad(hi,seam,seam2,hi2,Ink(0xA05932));
+                else Quad(hi2,seam2,seam,hi,Ink(0xA05932));
+                if(k%3==1){
+                    var floatAt=hi+P(0,-.29f,.14f*j);
+                    Twig(floatAt-Up*.22f,floatAt+Up*.22f,.134f,.129f,0xE17B36,7,true);
+                    Twig(floatAt-Up*.061f,floatAt+Up*.06f,.143f,.143f,0xFFEBB9,7);
+                }
+            }
+            Twig(P(-.7f,.35f,2),P(-.7f,4.89f,2),.115f,.059f,0x663C27,8,true);
+            for(int i=0;i<6;i++){
+                float width=2.37f-.296f*i;
+                Beam(P(-.92f+i*.052f,2.74f+i*.303f,1.92f),P(width,.319f,.051f),
+                    i%3==1?0xC53922:0xFFDF9C,0,0,5);
+            }
+            Beam(P(-.11f,4.70f,2),P(1.18f,.36f,.07f),0xD23F22,0,0,-4);
+            Twig(P(-3.31f,1.31f,1.59f),P(-.7f,4.82f,2),.022f,.021f,0xB28C55);
+            pose=Matrix4x4.identity;
+        }
+
+        private void Gate(Vector2[] path,bool closed)
+        {
+            for(int end=0;end<=1;end++){
+                int k=end==0?6:path.Length-7;
+                var p=path[k];var d=(path[k+1]-path[k-1]).normalized;
+                float yaw=Mathf.Atan2(d.x,d.y)*Mathf.Rad2Deg;
+                var ground=At(p,TideRoadY(p));
+                var side=At(new Vector2(d.y,-d.x));
+                for(int j=-1;j<=1;j+=2){
+                    var a=ground+side*(1.24f*j);
+                    Twig(a-Up*.61f,a+Up*1.13f,.106f,.105f,0x713E2B,6,true);
+                    Twig(a+Up*.90f,a+Up*1.22f,.19f,.17f,closed?0xEA4F38:0x73ED90,8,true);
+                    Twig(a+Up*1.22f,a+Up*1.32f,.207f,.115f,0x5D412B,7,true);
+                }
+                if(!closed)continue;
+                var center=ground+Up*.65f;
+                Beam(center,P(2.6f,.29f,.16f),0xBF3522,yaw);
+                for(int j=-2;j<=2;j++)
+                    Beam(center+side*(j*.5f),P(.235f,.30f,.174f),0xFFF1BF,yaw);
+                center+=Up*.55f;
+                Beam(center,P(.88f,.88f,.16f),0xB52A23,yaw,0,45);
+                for(int j=-1;j<=1;j+=2)Beam(center,P(.74f,.148f,.20f),0xFFF3CC,yaw,0,j*45);
+            }
+        }
+
+        private void CollectShells(Vector2[] path)
+        {
+            for(int k=6;k<path.Length-6;k++)
+                for(int j=-1;j<=1;j+=2){
+                    float x=path[k].x,z=path[k].y+j*(.86f+.36f*R(k*11+j));
+                    Rock(Ground(x,z),P(.11f,.051f,.076f),k+j,k%2==0?0xEEE6CA:0xAD9B70,5);
+                }
+        }
+    }
+}
