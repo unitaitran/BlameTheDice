@@ -1,0 +1,22 @@
+{
+  "name": "Saban.PlayModeTests",
+  "rootNamespace": "Saban.Tests",
+  "references": [
+    "Saban.Bootstrap",
+    "Saban.UI",
+    "Unity.TextMeshPro",
+    "Unity.InputSystem",
+    "UnityEngine.UI",
+    "Saban.Ctf",
+    "Unity.InputSystem.TestFramework",
+    "Saban.Core",
+    "Saban.Combat",
+    "Saban.Networking",
+    "Saban.PresentationContracts",
+    "Unity.Netcode.Runtime",
+    "Unity.Collections"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "name": "Saban.Core",
+  "rootNamespace": "Saban.Core",
+  "noEngineReferences": true
+}

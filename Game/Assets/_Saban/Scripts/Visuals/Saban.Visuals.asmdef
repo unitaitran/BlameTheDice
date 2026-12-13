@@ -1,0 +1,5 @@
+{
+  "name": "Saban.Visuals",
+  "rootNamespace": "Saban.Visuals",
+  "references": ["Saban.Core", "Unity.RenderPipelines.Universal.Runtime", "Unity.RenderPipelines.Core.Runtime"]
+}

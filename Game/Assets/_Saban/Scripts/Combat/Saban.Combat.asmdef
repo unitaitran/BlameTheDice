@@ -1,0 +1,5 @@
+{
+  "name": "Saban.Combat",
+  "rootNamespace": "Saban.Combat",
+  "references": ["Saban.Core", "Saban.Visuals", "Unity.InputSystem"]
+}

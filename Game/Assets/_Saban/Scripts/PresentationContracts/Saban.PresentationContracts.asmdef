@@ -1,0 +1,5 @@
+{
+  "name": "Saban.PresentationContracts",
+  "rootNamespace": "Saban.Presentation",
+  "references": ["Saban.Core"]
+}

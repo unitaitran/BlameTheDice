@@ -1,0 +1,20 @@
+{
+  "name": "Saban.Editor",
+  "rootNamespace": "Saban.Editor",
+  "references": [
+    "Saban.Bootstrap",
+    "Saban.Networking",
+    "Saban.PresentationContracts",
+    "Saban.UI",
+    "Unity.InputSystem",
+    "UnityEngine.UI",
+    "Unity.TextMeshPro",
+    "Unity.Netcode.Runtime",
+    "Unity.RenderPipelines.Universal.Runtime",
+    "Saban.Ctf",
+    "Saban.Combat"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ]
+}

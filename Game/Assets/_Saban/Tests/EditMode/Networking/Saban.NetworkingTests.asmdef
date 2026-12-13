@@ -1,0 +1,6 @@
+{
+  "name": "Saban.NetworkingTests",
+  "references": ["Saban.Core", "Saban.Networking", "Saban.Combat", "Unity.Netcode.Runtime", "Unity.Collections"],
+  "includePlatforms": ["Editor"],
+  "optionalUnityReferences": ["TestAssemblies"]
+}

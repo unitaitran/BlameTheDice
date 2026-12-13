@@ -1,0 +1,461 @@
+using System;
+using System.Collections.Generic;
+namespace Saban.Core
+{
+    public enum SupplyTile { Trail, Depot, Delivery, Mud, Rest, Tools, Hazard }
+    public enum SupplyPhase { Lobby, Roll, Walking, Fork, Action, Finished, Minigame, Flight }
+    public enum SupplyItem { None, Bicycle, Priority, RestChit, Sand, Swap, Plank, Pull }
+    public enum SupplyMove { Roll, Branch, End, TakeRice, Deliver, Slow, SendRest, PlaceSand, Swap, Pull, OpenBox, ChooseFlight, AcceptLoot, MiniReady, MiniPress, ClaimGift }
+
+    [Serializable] public sealed class SupplyPawn
+    {
+        public string Name;
+        public int Node, Cargo=1, Delivered, Slow, Immunity;
+        public int Character=-1,MiniTotal,Health=SupplyMap.MaxHealth;
+        public SupplyItem Item, Offer;
+        public bool HasBox;
+        public SupplyItem[] Gifts=Array.Empty<SupplyItem>();
+        public bool Human;
+    }
+
+    [Serializable] public sealed class SupplyView
+    {
+        public SupplyPawn[] Players=Array.Empty<SupplyPawn>();
+        public SupplyPhase Phase;
+        public int Active, Round=1, Roll, Left, Delivered, Goal, LastFrom=-1, LastTo=-1, Revision;
+        public string Notice="";
+        public bool GoalMet;
+        public int LandingSerial, LandingNode=-1, PrivateTargetMask;
+        public int RollSerial;
+        public int MapId,RoundLimit=10;
+        public bool MiniOnly;
+        public SupplyTile Tile(int node)=>SupplyRoomRules.Tile(MapId,node);
+        public double RollUntil=-1;
+        public int[] PrivatePull=Array.Empty<int>();
+        public long Traps;
+        public bool ForcedStop,RescuePending;
+        public int FlightSerial,FlightSeat=-1,FlightFrom=-1,FlightTo=-1;
+        public int BurstSerial,BurstNode=-1;
+        public int[] MiniScores=Array.Empty<int>(),MiniRanks=Array.Empty<int>();
+        public double MiniStart=-1;
+        public float MiniTarget=.5f;
+        public int MiniWinner=-1,MiniWinnerRound;
+    }
+
+    // Forward-only schematic game graph. It does not encode historical supply or military routes.
+    public static class SupplyMap
+    {
+        public const int CellCount=60;
+        public const int MaxPlayers=6;
+        public const int MaxHealth=4;
+        public static readonly int[][] Next = {
+            new[]{1},new[]{2},new[]{3,29},new[]{4,36},new[]{5,50},new[]{6},new[]{7},new[]{8},
+            new[]{9},new[]{10},new[]{11},new[]{12},new[]{13},new[]{14,32},new[]{15,40},new[]{16,56},
+            new[]{17},new[]{18,43},new[]{19},new[]{20},new[]{21},new[]{22},new[]{23},new[]{24,59},
+            new[]{25},new[]{26},new[]{27},new[]{28,46},new[]{0},new[]{30},new[]{31},new[]{12},
+            new[]{33},new[]{34},new[]{35},new[]{24},new[]{37},new[]{38,11},new[]{39},new[]{10,49},
+            new[]{41},new[]{42},new[]{17},new[]{44},new[]{45},new[]{21},new[]{47},new[]{48},
+            new[]{29},new[]{9},new[]{51},new[]{52},new[]{53},new[]{54},new[]{55},new[]{8},
+            new[]{57},new[]{58},new[]{19},new[]{25}
+        };
+
+        public static readonly SupplyTile[] Tiles = {
+            SupplyTile.Depot,SupplyTile.Trail,SupplyTile.Tools,SupplyTile.Mud,SupplyTile.Delivery,SupplyTile.Depot,SupplyTile.Hazard,SupplyTile.Tools,
+            SupplyTile.Delivery,SupplyTile.Trail,SupplyTile.Depot,SupplyTile.Trail,SupplyTile.Delivery,SupplyTile.Tools,SupplyTile.Trail,SupplyTile.Depot,
+            SupplyTile.Hazard,SupplyTile.Delivery,SupplyTile.Trail,SupplyTile.Tools,SupplyTile.Mud,SupplyTile.Delivery,SupplyTile.Depot,SupplyTile.Trail,
+            SupplyTile.Delivery,SupplyTile.Trail,SupplyTile.Hazard,SupplyTile.Tools,SupplyTile.Delivery,SupplyTile.Delivery,SupplyTile.Depot,SupplyTile.Trail,
+            SupplyTile.Delivery,SupplyTile.Depot,SupplyTile.Tools,SupplyTile.Trail,SupplyTile.Hazard,SupplyTile.Tools,SupplyTile.Depot,SupplyTile.Delivery,
+            SupplyTile.Delivery,SupplyTile.Depot,SupplyTile.Trail,SupplyTile.Mud,SupplyTile.Tools,SupplyTile.Rest,SupplyTile.Rest,SupplyTile.Depot,
+            SupplyTile.Tools,SupplyTile.Trail,SupplyTile.Trail,SupplyTile.Tools,SupplyTile.Mud,SupplyTile.Rest,SupplyTile.Hazard,SupplyTile.Depot,
+            SupplyTile.Trail,SupplyTile.Depot,SupplyTile.Tools,SupplyTile.Tools
+        };
+        public const int HomeNode=0;
+        public const int MaxRounds=10;
+    }
+
+    public sealed class SupplyGame
+    {
+        public const double MiniDuration=2.65;
+        private static readonly SupplyItem[] Loot={SupplyItem.Bicycle,SupplyItem.Priority,SupplyItem.Sand,SupplyItem.Swap,SupplyItem.Plank,SupplyItem.Pull};
+        private readonly Func<int> dice;
+        private readonly Func<int,int,int> draw;
+        private readonly Random random;
+        public SupplyView View { get; } = new SupplyView();
+
+        public SupplyGame(int seed,Func<int> fixedDice=null,Func<int,int,int> fixedDraw=null){
+            random=new Random(seed);
+            dice=fixedDice??(()=>random.Next(1,7));
+            draw=fixedDraw??((a,b)=>random.Next(a,b));
+        }
+
+        public void Start(string[] names,bool[] humans,SupplyRoomRules rules=null,int[] characters=null){
+            if(names==null||humans==null||names.Length!=humans.Length||names.Length<2||names.Length>SupplyMap.MaxPlayers)
+                throw new ArgumentException("Match requires two to six players.");
+            var v=View;v.Players=new SupplyPawn[names.Length];
+            var options=(rules??new SupplyRoomRules()).Copy();
+            v.MapId=options.Map;v.RoundLimit=options.Rounds;v.MiniOnly=options.MiniOnly;
+            for(int i=0;i<names.Length;i++){
+                string name=string.IsNullOrWhiteSpace(names[i])?$"Người {i+1}":names[i].Trim();
+                v.Players[i]=new SupplyPawn{Name=name.Length>18?name.Substring(0,18):name,Human=humans[i],
+                    Character=characters!=null&&i<characters.Length?Math.Max(0,Math.Min(SupplyRoomRules.CharacterCount-1,characters[i])):-1};
+            }
+            v.Active=0;v.Round=1;v.Roll=v.Left=v.Delivered=0;v.Goal=names.Length*2;v.LastFrom=v.LastTo=-1;
+            v.LandingNode=-1;v.LandingSerial=0;v.RollSerial=0;v.RollUntil=-1;v.GoalMet=false;v.Traps=0;v.MiniScores=Array.Empty<int>();v.MiniRanks=Array.Empty<int>();
+            v.MiniStart=-1;v.MiniTarget=.5f;v.MiniWinner=-1;v.MiniWinnerRound=0;v.FlightSerial=0;
+            v.FlightSeat=v.FlightFrom=v.FlightTo=-1;v.ForcedStop=false;v.RescuePending=false;v.BurstSerial=0;v.BurstNode=-1;
+            if(v.MiniOnly){StartMinigame();return;}
+            v.Phase=SupplyPhase.Roll;Stamp("Gieo xúc xắc để bắt đầu.");
+        }
+
+        private void Stamp(string line){View.Notice=line;View.Revision++;}
+        private static bool HasTrap(SupplyView v,int node)=>(v.Traps&(1L<<node))!=0;
+        private static bool GoodNode(int n)=>n>=0&&n<SupplyMap.CellCount;
+        private static int Cap(SupplyPawn p)=>p.Item==SupplyItem.Bicycle?2:1;
+
+        public SupplyView ViewFor(int seat){
+            var v=View;
+            bool see=seat>=0&&seat==v.Active&&seat<v.Players.Length&&v.Phase!=SupplyPhase.Lobby&&v.Phase!=SupplyPhase.Finished;
+            var r=new SupplyView{
+                Phase=v.Phase,Active=v.Active,Round=v.Round,Roll=v.Roll,Left=v.Left,Delivered=v.Delivered,
+                MapId=v.MapId,RoundLimit=v.RoundLimit,MiniOnly=v.MiniOnly,RollSerial=v.RollSerial,RollUntil=v.RollUntil,Goal=v.Goal,LastFrom=v.LastFrom,LastTo=v.LastTo,Revision=v.Revision,Notice=v.Notice,GoalMet=v.GoalMet,
+                LandingSerial=v.LandingSerial,LandingNode=v.LandingNode,ForcedStop=v.ForcedStop,RescuePending=v.RescuePending,Traps=v.Traps,
+                FlightSerial=v.FlightSerial,FlightSeat=v.FlightSeat,FlightFrom=v.FlightFrom,FlightTo=v.FlightTo,
+                BurstSerial=v.BurstSerial,BurstNode=v.BurstNode,
+                MiniStart=v.MiniStart,MiniTarget=v.MiniTarget,MiniWinner=v.MiniWinner,MiniWinnerRound=v.MiniWinnerRound,
+                MiniScores=(int[])v.MiniScores.Clone(),MiniRanks=(int[])v.MiniRanks.Clone(),Players=new SupplyPawn[v.Players.Length]
+            };
+            if(see){r.PrivateTargetMask=Targets(seat);r.PrivatePull=GetPullPreview(seat);}
+            for(int i=0;i<v.Players.Length;i++){
+                var p=v.Players[i];bool visible=see&&i==seat;
+                r.Players[i]=new SupplyPawn{Name=p.Name,Node=p.Node,Human=p.Human,Delivered=p.Delivered,Character=p.Character,MiniTotal=p.MiniTotal,
+                    Cargo=visible?p.Cargo:0,Health=visible?p.Health:0,Item=visible?p.Item:SupplyItem.None,Slow=visible?p.Slow:0,
+                    Immunity=visible?p.Immunity:0,HasBox=visible&&p.HasBox,Offer=visible?p.Offer:SupplyItem.None,
+                    Gifts=visible?(SupplyItem[])p.Gifts.Clone():Array.Empty<SupplyItem>()};
+            }
+            return r;
+        }
+
+        public int Targets(int seat){
+            if(seat<0||seat>=View.Players.Length)return 0;
+            int mask=0;
+            for(int j=0;j<View.Players.Length;j++)
+                if(CanAct(seat,SupplyMove.Slow,j)||CanAct(seat,SupplyMove.Swap,j)||
+                    CanAct(seat,SupplyMove.Pull,j)||CanAct(seat,SupplyMove.SendRest,j))mask|=1<<j;
+            return mask;
+        }
+
+        public int[] GetPullPreview(int seat){
+            if(seat<0||seat>=View.Players.Length||View.Players[seat].Item!=SupplyItem.Pull)return Array.Empty<int>();
+            int[] result=new int[View.Players.Length];
+            for(int j=0;j<result.Length;j++)result[j]=CanAct(seat,SupplyMove.Pull,j)?
+                SupplyGeometry.PullDestination(View.Players[seat].Node,View.Players[j].Node):-1;
+            return result;
+        }
+
+        public bool CanAct(int player,SupplyMove move,int arg=0){
+            var v=View;
+            if(player<0||player!=v.Active||player>=v.Players.Length)return false;
+            var p=v.Players[player];var tile=View.Tile(p.Node);
+            if(move==SupplyMove.Roll)return v.Phase==SupplyPhase.Roll;
+            if(move==SupplyMove.Branch)return v.Phase==SupplyPhase.Fork&&Array.IndexOf(SupplyMap.Next[p.Node],arg)>=0;
+            if(move==SupplyMove.ChooseFlight)return v.Phase==SupplyPhase.Flight&&GoodNode(arg);
+            if(v.Phase!=SupplyPhase.Action)return false;
+            if(v.RescuePending)return move==SupplyMove.End;
+            switch(move){
+                case SupplyMove.End:return true;
+                case SupplyMove.TakeRice:return tile==SupplyTile.Depot&&p.Cargo<Cap(p);
+                case SupplyMove.Deliver:return tile==SupplyTile.Delivery&&p.Cargo>0;
+                case SupplyMove.AcceptLoot:return p.Offer!=SupplyItem.None;
+                case SupplyMove.ClaimGift:return p.Gifts.Length>0;
+                case SupplyMove.PlaceSand:return p.Item==SupplyItem.Sand&&!HasTrap(v,p.Node);
+                case SupplyMove.OpenBox:return p.HasBox;
+                case SupplyMove.Slow:
+                case SupplyMove.Swap:
+                case SupplyMove.Pull:
+                case SupplyMove.SendRest:
+                    if(arg<0||arg>=v.Players.Length||arg==player)return false;
+                    var target=v.Players[arg];
+                    if(target.Immunity>0||!SupplyGeometry.InRange(p.Node,target.Node))return false;
+                    return move switch {
+                        SupplyMove.Slow=>p.Item==SupplyItem.Priority&&target.Slow==0,
+                        SupplyMove.Swap=>p.Item==SupplyItem.Swap&&p.Node!=target.Node,
+                        SupplyMove.Pull=>p.Item==SupplyItem.Pull&&SupplyGeometry.PullDestination(p.Node,target.Node)>=0,
+                        _=>p.Item==SupplyItem.RestChit&&p.Node==target.Node&&target.Node!=SupplyMap.HomeNode
+                    };
+                default:return false;
+            }
+        }
+
+        public bool Command(int player,SupplyMove move,int arg=0){
+            if(!CanAct(player,move,arg))return false;
+            var v=View;var p=v.Players[player];
+            if(move==SupplyMove.Roll){
+                p.Offer=SupplyItem.None;v.ForcedStop=false;
+                v.RollSerial++;
+                v.Roll=Math.Max(1,Math.Min(dice(),6));
+                bool slow=p.Slow>0;p.Slow=0;v.Left=Math.Max(1,v.Roll-(slow?2:0));
+                PrepareWalking(slow?$"Xúc xắc {v.Roll}. Chậm: còn {v.Left} bước.":$"Xúc xắc: {v.Roll} bước.");
+                return true;
+            }
+            if(move==SupplyMove.Branch){Step(arg);return true;}
+            if(v.RescuePending&&move==SupplyMove.End){
+                p.Node=SupplyMap.HomeNode;p.Health=SupplyMap.MaxHealth;p.Slow=0;v.RescuePending=false;
+                Advance($"{p.Name} về ô xuất phát và hồi tim.");return true;
+            }
+            if(move==SupplyMove.OpenBox){
+                p.HasBox=false;
+                if(draw(0,3)!=0){v.Phase=SupplyPhase.Flight;Stamp("Hộp đen: có chuyến bay! Chọn một ô để tới.");}
+                else{
+                    v.BurstSerial++;v.BurstNode=p.Node;
+                    p.Node=SupplyMap.HomeNode;p.Cargo=0;
+                    Advance($"Hộp đen nổ! {p.Name} về ô đầu và mất gạo đang chở.");
+                }
+                return true;
+            }
+            if(move==SupplyMove.ChooseFlight){
+                v.FlightSerial++;v.FlightSeat=player;v.FlightFrom=p.Node;v.FlightTo=arg;p.Node=arg;
+                Advance($"{p.Name} vừa đáp xuống ô {arg+1}. Hết lượt.");
+                return true;
+            }
+            string outcome;
+            switch(move){
+                case SupplyMove.TakeRice:p.Cargo=Cap(p);outcome=$"{p.Name} đã nhận gạo.";break;
+                case SupplyMove.Deliver:
+                    outcome=$"{p.Name} vừa giao {p.Cargo} bao gạo!";
+                    p.Delivered+=p.Cargo;v.Delivered+=p.Cargo;p.Cargo=0;break;
+                case SupplyMove.AcceptLoot:p.Item=p.Offer;outcome=$"{p.Name} đổi vật dụng.";break;
+                case SupplyMove.ClaimGift:
+                    p.Item=p.Gifts[0];
+                    var remaining=new SupplyItem[p.Gifts.Length-1];
+                    Array.Copy(p.Gifts,1,remaining,0,remaining.Length);p.Gifts=remaining;
+                    outcome=$"{p.Name} dùng một phần quà minigame.";break;
+                case SupplyMove.PlaceSand:v.Traps|=1L<<p.Node;p.Item=SupplyItem.None;outcome=$"{p.Name} đã rải cát.";break;
+                case SupplyMove.Slow:
+                    v.Players[arg].Slow=1;v.Players[arg].Immunity=1;p.Item=SupplyItem.None;
+                    outcome=$"{v.Players[arg].Name} chậm 2 bước ở lượt sau.";break;
+                case SupplyMove.Swap:{
+                    var q=v.Players[arg];int old=p.Node;p.Node=q.Node;q.Node=old;
+                    q.Immunity=1;p.Item=SupplyItem.None;outcome=$"{p.Name} và {q.Name} đổi chỗ.";break;
+                }
+                case SupplyMove.Pull:{
+                    var q=v.Players[arg];
+                    q.Node=SupplyGeometry.PullDestination(p.Node,q.Node);q.Immunity=1;p.Item=SupplyItem.None;
+                    outcome=$"{q.Name} được kéo sang ô {q.Node+1}.";break;
+                }
+                case SupplyMove.SendRest:
+                    v.Players[arg].Node=SupplyMap.HomeNode;v.Players[arg].Immunity=1;p.Item=SupplyItem.None;
+                    outcome=$"{v.Players[arg].Name} về kho xuất phát.";break;
+                default:outcome=$"{p.Name} kết thúc lượt.";break;
+            }
+            Advance(outcome);
+            return true;
+        }
+
+        public bool StepAutomatic(){
+            if(View.Phase!=SupplyPhase.Walking)return false;
+            Step(SupplyMap.Next[View.Players[View.Active].Node][0]);return true;
+        }
+        private void Step(int destination){
+            var v=View;var p=v.Players[v.Active];
+            v.LastFrom=p.Node;v.LastTo=destination;p.Node=destination;v.Left--;
+            if(v.Left>0&&HasTrap(v,destination)){
+                v.Traps&=~(1L<<destination);
+                if(p.Item==SupplyItem.Plank){p.Item=SupplyItem.None;PrepareWalking("Ván vượt lầy giúp đi qua bẫy cát.");return;}
+                v.ForcedStop=true;v.Left=0;
+                Land("Bẫy cát! Dừng ở đây, không nhận đồ từ ô Vật dụng.");
+                return;
+            }
+            if(v.Left>0){PrepareWalking($"Còn {v.Left} bước.");return;}
+            Land("");
+        }
+        private void Land(string forcedNotice){
+            var v=View;var p=v.Players[v.Active];int tile=p.Node;
+            v.LandingSerial++;v.LandingNode=tile;v.Phase=SupplyPhase.Action;
+            string notice;
+            switch(v.Tile(tile)){
+                case SupplyTile.Hazard:
+                    if(!v.ForcedStop){
+                        p.Health=Math.Max(0,p.Health-1);v.RescuePending=p.Health==0;
+                        v.BurstSerial++;v.BurstNode=tile;
+                        notice=v.RescuePending?"Hết tim. Về ô xuất phát.":"Ô bom: mất 1 tim.";
+                    }else notice="Bẫy cát đã chặn lượt.";
+                    break;
+                case SupplyTile.Mud:
+                    if(p.Item==SupplyItem.Plank){p.Item=SupplyItem.None;notice="Dùng ván vượt lầy, không bị chậm.";}
+                    else{p.Slow=1;notice="Đường lầy: lượt sau đi ít hơn 2 bước.";}
+                    break;
+                case SupplyTile.Rest:p.Slow=0;notice="Trạm nghỉ: xóa hiệu ứng chậm.";break;
+                case SupplyTile.Tools:
+                    if(!v.ForcedStop){
+                        var loot=Loot[draw(0,Loot.Length)];
+                        if(p.Item==SupplyItem.None)p.Item=loot;else p.Offer=loot;
+                    }
+                    notice=v.ForcedStop?"Không nhận đồ khi bị bẫy chặn.":"Dừng đúng ô Vật dụng.";
+                    break;
+                case SupplyTile.Depot:notice="Kho gạo.";break;
+                case SupplyTile.Delivery:notice="Điểm giao gạo.";break;
+                default:notice="Đã tới ô đường.";break;
+            }
+            Stamp(string.IsNullOrEmpty(forcedNotice)?notice:forcedNotice);
+        }
+
+        private void PrepareWalking(string notice){
+            var v=View;
+            v.Phase=SupplyMap.Next[v.Players[v.Active].Node].Length>1?SupplyPhase.Fork:SupplyPhase.Walking;
+            Stamp(notice);
+        }
+        private void Advance(string outcome){
+            var v=View;var p=v.Players[v.Active];p.Offer=SupplyItem.None;
+            if(p.Immunity>0)p.Immunity--;
+            v.Active++;
+            if(v.Active==v.Players.Length){
+                v.Active=0;
+                if(v.Delivered>=v.Goal||v.Round>=v.RoundLimit){
+                    v.Phase=SupplyPhase.Finished;v.GoalMet=v.Delivered>=v.Goal;Stamp(outcome);return;
+                }
+                StartMinigame();return;
+            }
+            StartTurn(outcome);
+        }
+        private void StartMinigame(){
+            var v=View;
+            v.Active=0;v.Phase=SupplyPhase.Minigame;v.MiniStart=-1;
+            v.MiniTarget=.38f+(float)random.NextDouble()*.28f;
+            v.MiniScores=new int[v.Players.Length];
+            for(int i=0;i<v.MiniScores.Length;i++)v.MiniScores[i]=-1;
+            Stamp(v.MiniOnly?"Canh nhịp · tính điểm qua các vòng.":"Canh nhịp · quà ngẫu nhiên theo hạng.");
+        }
+        private void StartTurn(string notice){
+            var v=View;v.Phase=SupplyPhase.Roll;v.Roll=v.Left=0;v.ForcedStop=false;Stamp(notice);
+        }
+
+        public bool MiniReady(int player,double now){
+            var v=View;
+            if(v.Phase!=SupplyPhase.Minigame||v.Active!=player||v.MiniStart>=0)return false;
+            v.MiniStart=now+.45;
+            Stamp("Canh vạch vào vùng vàng, chỉ bấm một lần.");
+            return true;
+        }
+        public bool PressMini(int player,double now){
+            var v=View;
+            if(v.Phase!=SupplyPhase.Minigame||v.Active!=player||v.MiniStart<0||now<v.MiniStart)return false;
+            double f=(now-v.MiniStart)/MiniDuration;
+            int score=f>1?0:Math.Max(0,(int)Math.Round((1-Math.Abs(f-v.MiniTarget)*2.25)*100000));
+            FinishMiniSeat(score);return true;
+        }
+        public bool SkipMini(){
+            if(View.Phase!=SupplyPhase.Minigame)return false;
+            FinishMiniSeat(0);return true;
+        }
+        private static readonly SupplyItem[] PremiumLoot={SupplyItem.Bicycle,SupplyItem.Swap,SupplyItem.Pull,SupplyItem.Plank};
+        private void GiveNormal(SupplyPawn pawn,SupplyItem item){
+            if(pawn.Item==SupplyItem.None)pawn.Item=item;
+            else{
+                Array.Resize(ref pawn.Gifts,pawn.Gifts.Length+1);
+                pawn.Gifts[pawn.Gifts.Length-1]=item;
+            }
+        }
+
+        private void RewardMini(){
+            var v=View;
+            var sorted=new int[v.Players.Length];
+            for(int i=0;i<sorted.Length;i++)sorted[i]=i;
+            // Shuffle before the stable score sort, so exact ties do not favor a seat.
+            for(int i=sorted.Length-1;i>0;i--){
+                int j=random.Next(0,i+1);
+                (sorted[i],sorted[j])=(sorted[j],sorted[i]);
+            }
+            for(int i=1;i<sorted.Length;i++){
+                int n=sorted[i],j=i;
+                while(j>0&&v.MiniScores[sorted[j-1]]<v.MiniScores[n]){sorted[j]=sorted[j-1];j--;}
+                sorted[j]=n;
+            }
+            v.MiniRanks=new int[v.Players.Length];
+            for(int i=0;i<sorted.Length;i++)v.MiniRanks[sorted[i]]=i+1;
+            v.MiniWinner=sorted[0];v.MiniWinnerRound=v.Round;
+            int winners=Math.Min(sorted.Length,v.Round>=7?4:3);
+            for(int place=0;place<winners;place++){
+                var p=v.Players[sorted[place]];
+                if(place!=0){GiveNormal(p,Loot[draw(0,Loot.Length)]);continue;}
+                int total=draw(0,100)<33?2:1;
+                bool box=v.Round>=3&&!p.HasBox&&draw(0,100)<30;
+                if(box){p.HasBox=true;total--;}
+                while(total-->0)GiveNormal(p,PremiumLoot[draw(0,PremiumLoot.Length)]);
+            }
+        }
+        private void FinishMiniSeat(int score){
+            var v=View;v.MiniScores[v.Active]=score;
+            v.Active++;v.MiniStart=-1;
+            if(v.Active<v.Players.Length){Stamp("Chuyển người chơi minigame.");return;}
+            v.Active=0;
+            if(v.MiniOnly){
+                for(int i=0;i<v.Players.Length;i++)v.Players[i].MiniTotal+=v.MiniScores[i];
+                if(v.Round>=v.RoundLimit){v.Phase=SupplyPhase.Finished;v.GoalMet=true;Stamp("Đã kết thúc Canh nhịp.");return;}
+                v.Round++;StartMinigame();return;
+            }
+            RewardMini();
+            string winnerName=v.Players[v.MiniWinner].Name;
+            int lastRank=v.Round>=7?4:3;
+            v.Round++;
+            StartTurn($"{winnerName} nhất Canh nhịp. Đã phát quà ngẫu nhiên cho top {Math.Min(lastRank,v.Players.Length)}.");
+        }
+
+
+        public void Bot(){
+            var v=View;int i=v.Active;var p=v.Players[i];
+            if(v.Phase==SupplyPhase.Minigame){
+                if(v.MiniStart<0)MiniReady(i,0);
+                var offset=(random.NextDouble()-.5)*.27;
+                PressMini(i,v.MiniStart+MiniDuration*(v.MiniTarget+offset));return;
+            }
+            if(v.Phase==SupplyPhase.Roll){Command(i,SupplyMove.Roll);return;}
+            if(v.Phase==SupplyPhase.Flight){
+                int best=0,rank=int.MaxValue;
+                for(int j=0;j<SupplyMap.CellCount;j++){
+                    int q=LandingScore(j,1,p.Cargo>0);
+                    if(q<rank){rank=q;best=j;}
+                }
+                Command(i,SupplyMove.ChooseFlight,best);return;
+            }
+            if(v.Phase==SupplyPhase.Fork){
+                var next=SupplyMap.Next[p.Node];int choice=next[0],best=int.MaxValue;
+                foreach(int n in next){
+                    int score=LandingScore(n,v.Left-1,p.Cargo>0);
+                    if(v.Left>1&&HasTrap(v,n)&&p.Item!=SupplyItem.Plank)score+=7;
+                    if(score<best){best=score;choice=n;}
+                }
+                Command(i,SupplyMove.Branch,choice);return;
+            }
+            if(v.Phase!=SupplyPhase.Action)return;
+            if(Command(i,SupplyMove.Deliver)||Command(i,SupplyMove.TakeRice))return;
+            if(p.Offer==SupplyItem.Bicycle&&Command(i,SupplyMove.AcceptLoot))return;
+            if(p.Gifts.Length>0&&p.Item==SupplyItem.None&&Command(i,SupplyMove.ClaimGift))return;
+            if(Command(i,SupplyMove.PlaceSand))return;
+            if(p.Cargo==0&&Command(i,SupplyMove.OpenBox))return;
+            for(int j=0;j<v.Players.Length;j++)
+                if(Command(i,SupplyMove.Slow,j)||Command(i,SupplyMove.Pull,j))return;
+            Command(i,SupplyMove.End);
+        }
+        public bool HasLandingChoice(){
+            int i=View.Active;
+            return CanAct(i,SupplyMove.TakeRice)||CanAct(i,SupplyMove.Deliver)||CanAct(i,SupplyMove.PlaceSand)||
+                CanAct(i,SupplyMove.AcceptLoot)||CanAct(i,SupplyMove.ClaimGift)||CanAct(i,SupplyMove.OpenBox)||Targets(i)!=0;
+        }
+        private int LandingScore(int node,int steps,bool rice){
+            if(steps>0){
+                int best=int.MaxValue;
+                foreach(int n in SupplyMap.Next[node])best=Math.Min(best,LandingScore(n,steps-1,rice));
+                return best;
+            }
+            var tile=View.Tile(node);
+            if(rice&&tile==SupplyTile.Delivery||!rice&&tile==SupplyTile.Depot)return 0;
+            if(tile==SupplyTile.Tools)return 2;
+            if(tile==SupplyTile.Mud)return 6;
+            if(tile==SupplyTile.Hazard)return 8;
+            return 3;
+        }
+    }
+}
+
+
+

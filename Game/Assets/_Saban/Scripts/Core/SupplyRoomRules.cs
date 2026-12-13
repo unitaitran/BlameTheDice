@@ -1,0 +1,25 @@
+using System;
+
+namespace Saban.Core
+{
+    // Presets identify actual match rules. Never trust incoming values without normalization.
+    [Serializable] public sealed class SupplyRoomRules
+    {
+        public const int CharacterCount=6,MapCount=2,MinRounds=3,MaxRounds=10;
+        public int Map, Rounds=10;
+        public bool MiniOnly;
+        public SupplyRoomRules Copy()=>new SupplyRoomRules{Map=Math.Max(0,Math.Min(MapCount-1,Map)),Rounds=Math.Max(MinRounds,Math.Min(MaxRounds,Rounds)),MiniOnly=MiniOnly};
+        public static SupplyTile Tile(int map,int node){
+            if(map!=1)return SupplyMap.Tiles[node];
+            // Nậm Rốm is a second board layout on the same valley art. Exchange
+            // playable tile roles along both banks without creating new crossings.
+            int mirror=node switch{
+                6=>11,11=>6,16=>14,14=>16,2=>3,3=>2,7=>8,8=>7,13=>17,17=>13,19=>20,20=>19,27=>28,28=>27,
+                34=>35,35=>34,37=>39,39=>37,44=>46,46=>44,48=>47,47=>48,
+                5=>4,4=>5,10=>12,12=>10,15=>24,24=>15,30=>29,29=>30,38=>40,40=>38,
+                _=>node
+            };
+            return SupplyMap.Tiles[mirror];
+        }
+    }
+}

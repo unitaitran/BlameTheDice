@@ -1,0 +1,41 @@
+# Unity generated files
+/Game/[Ll]ibrary/
+/Game/[Tt]emp/
+/Game/[Oo]bj/
+/Game/[Ll]ogs/
+/Game/[Uu]ser[Ss]ettings/
+/Game/[Mm]emoryCaptures/
+/Game/[Rr]ecordings/
+/Game/.vs/
+/Game/.idea/
+/Game/Build/
+/Game/Builds/
+/Game/*.csproj
+/Game/*.sln
+/Game/*.slnx
+/Game/*.user
+/Game/*.pidb
+/Game/*.booproj
+/Game/*.unityproj
+/Game/*.opendb
+/Game/*.VC.db
+/Builds/
+
+# Local editor/OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.tmp
+
+# Keep Assets and their existing .meta files tracked.
+
+# Private or generated local project material
+/Backups/
+/docs/verification/
+/Game/[Bb]uildCache/
+*.log
+
+/Game/.vscode/
+/Game/Assets/netcode-build-assets-temp/
+/Game/Assets/netcode-build-assets-temp.meta

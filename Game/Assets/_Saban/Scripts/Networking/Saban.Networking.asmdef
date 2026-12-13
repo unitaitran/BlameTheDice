@@ -1,0 +1,5 @@
+{
+  "name": "Saban.Networking",
+  "rootNamespace": "Saban.Networking",
+  "references": ["Saban.Core", "Saban.PresentationContracts", "Unity.Netcode.Runtime", "Unity.Collections", "Saban.Ctf", "Saban.Combat", "Unity.InputSystem", "UnityEngine.UI"]
+}

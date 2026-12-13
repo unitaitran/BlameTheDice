@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1045 &1
+EditorBuildSettings:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Scenes:
+  - enabled: 1
+    path: Assets/_Saban/Scenes/Bootstrap.unity
+    guid: 8edba10a0f785e842a396266282922bb
+  - enabled: 1
+    path: Assets/_Saban/Scenes/DevSandbox.unity
+    guid: 1643824281503d540aa6f3a45f8d81d0
+  - enabled: 1
+    path: Assets/Scenes/SampleScene.unity
+    guid: 99c9720ab356a0642a771bea13969a05
+  - enabled: 1
+    path: Assets/_Saban/Scenes/DevNetwork.unity
+    guid: c1077a13dbeb0e74d82211a334c16841
+  - enabled: 1
+    path: Assets/_Saban/Scenes/DevNetworkMatch.unity
+    guid: 57bd8b42482b32d43b3d2def50409164
+  - enabled: 1
+    path: Assets/_Saban/Scenes/DevCTF.unity
+    guid: ca01ff95d65950c4c9f0e2ee96bedd64
+  - enabled: 1
+    path: Assets/_Saban/Scenes/CtfArena.unity
+    guid: 718e3e356c3e30141a152890ebd7dcab
+  - enabled: 1
+    path: Assets/_Saban/Scenes/DevCombat.unity
+    guid: 188c830102985e54cb5be6418c0ab237
+  m_configObjects:
+    com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

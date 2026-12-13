@@ -1,0 +1,15 @@
+{
+  "name": "Saban.EditModeTests",
+  "rootNamespace": "Saban.Tests",
+  "references": [
+    "Saban.Core",
+    "Saban.Ctf",
+    "Saban.Combat"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ]
+}

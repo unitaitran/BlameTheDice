@@ -1,0 +1,6 @@
+{
+    "name": "Saban.UI",
+    "references": ["Saban.Networking", "Saban.Core", "Saban.PresentationContracts", "Saban.Visuals", "Saban.Ctf", "Saban.Combat", "UnityEngine.UI", "Unity.TextMeshPro", "Unity.InputSystem", "Unity.RenderPipelines.Universal.Runtime", "Unity.RenderPipelines.Core.Runtime"]
+}
+
+

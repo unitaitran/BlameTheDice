@@ -1,0 +1,5 @@
+{
+  "name": "Saban.Ctf",
+  "rootNamespace": "Saban.Ctf",
+  "references": ["Saban.Core", "Saban.Visuals", "Unity.InputSystem"]
+}

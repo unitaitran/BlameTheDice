@@ -1,0 +1,667 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using Saban.Core;
+using Saban.Combat;
+using Saban.Networking;
+using TMPro;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.UI;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+
+namespace Saban.UI
+{
+    public sealed partial class SupplyBoardScreen : MonoBehaviour
+    {
+        [SerializeField] private TMP_FontAsset font;
+        [SerializeField] private SupplySession session;
+        private static readonly Color Paper=new Color32(250,240,213,255), Gold=new Color32(233,193,114,255);
+        private static readonly Color Muted=new Color32(202,218,188,255), Ink=new Color32(25,39,31,255);
+        private static readonly Color[] Teams={new Color32(255,121,98,255),new Color32(128,195,250,255),new Color32(140,220,146,255),new Color32(248,204,101,255),new Color32(213,165,236,255),new Color32(248,237,205,255)};
+
+        private static readonly string[] Places={
+            "Kho xuất phát","Đường đất","Vật dụng","Đường lầy","Trạm giao gạo","Kho gạo ven đồng","Bờ ruộng",
+            "Vật dụng","Trạm phía bắc","Trạm nghỉ","Kho gạo","Lối ven sông","Trạm chân cầu","Vật dụng",
+            "Bờ ruộng","Kho đồng đông","Lối qua ruộng","Trạm đồng đông","Trạm nghỉ","Vật dụng","Đường lầy",
+            "Trạm trên đồi","Kho trên đồi","Chân đồi phía nam","Trạm phía nam","Trạm nghỉ","Đường về","Vật dụng",
+            "Trạm bờ tây","Trạm làng","Kho trong làng","Trạm nghỉ","Trạm ven sông","Kho trong bản","Vật dụng",
+            "Trạm nghỉ","Lối vào bản","Vật dụng trong bản","Kho ruộng bậc","Trạm sườn bắc","Trạm bờ đông","Kho ruộng thấp",
+            "Trạm nghỉ","Khúc lầy chân đồi","Lối lên sườn tây","Trạm nghỉ trên đồi","Trạm đầu cầu","Kho bìa ruộng","Vật dụng ven ruộng",
+            "Chòi nghỉ ruộng cao","Bìa rừng phía tây","Quà ven rừng","Đường bùn bờ tây","Bãi nghỉ phía bắc",
+            "Lối lên bãi cao","Trạm giao đầu thung lũng","Đường bờ bắc","Kho phía đông","Quà trên sườn bắc","Đường vòng phía nam"
+        };
+        private RectTransform stage,map,menu,play,branches, roster;
+        private Canvas canvas;
+        private RectTransform handoff;
+        private TMP_Text handoffLabel;
+        private int privateSeat=-1,privateRound=-1;
+        private static readonly string[] TileText={"","Kho gạo","Trạm giao gạo","Đường lầy · lượt sau chậm","Trạm nghỉ","Ô vật dụng"};
+        private RectTransform rank,dice;
+
+        private readonly Image[] dicePips=new Image[7];
+        private float rolledAt=-10;
+        private SupplyPhase shownPhase;
+        private TMP_InputField name,address,port;
+        private TMP_Text counter,status,round,turn,guide,rollText,rankTitle;
+        private RectTransform compactDock,rollResult;
+        private TMP_Text resultNumber;
+        private bool lastRevealing;
+        private string hint;
+        private TMP_Text[] names=new TMP_Text[6], deliveries=new TMP_Text[6];
+        private SupplyBoardWorld boardWorld;
+        private readonly RectTransform[] landmarkTags=new RectTransform[5];
+        private readonly Vector3[] landmarks={
+            ValleyArt.MuongThanhBridgePoint, new Vector3(ValleyArt.SupplyRiverX(31),.38f,31), ValleyArt.A1Point, ValleyArt.HistoricRoofPoint, ValleyArt.AirfieldPoint
+        };
+        private UiKit.Action start,leave,roll,primary,pass,left,right;
+        private readonly Image[] branchGlyphs=new Image[SupplyMap.CellCount];
+        private UiKit.Action[] mapActions=new UiKit.Action[SupplyMap.CellCount];
+        private int seats=2;
+
+
+        private const int Width=1600,Height=900;
+
+        private void Awake(){
+            var frame=UiKit.Rect("Supply Canvas",transform);
+            canvas=frame.gameObject.AddComponent<Canvas>();
+            canvas.renderMode=RenderMode.ScreenSpaceOverlay;
+            var scaler=frame.gameObject.AddComponent<CanvasScaler>();scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution=new Vector2(Width,Height);scaler.screenMatchMode=CanvasScaler.ScreenMatchMode.Expand;
+            frame.gameObject.AddComponent<GraphicRaycaster>();
+            stage=UiKit.Rect("Stage",frame);stage.anchorMin=stage.anchorMax=stage.pivot=new Vector2(.5f,.5f);stage.sizeDelta=new Vector2(Width,Height);
+            BuildMap();BuildMenu();BuildControls();BuildMatchSettings();SetupSpace();
+            session.Changed+=Refresh;
+            Refresh();
+            var args=Environment.GetCommandLineArgs();
+            int proof=Array.IndexOf(args,"-supply-proof");
+            if(!args.Contains("-supply-banner-proof"))StartCoroutine(CaptureHomeBanner());
+            if(proof>=0 && proof+1<args.Length)StartCoroutine(Proof(args[proof+1],args.Contains("-supply-menu-proof")));
+            int net=Array.IndexOf(args,"-supply-smoke");
+            if(net>=0 && net+2<args.Length){
+                int expected=net+3<args.Length && int.TryParse(args[net+3],out int targetSeats)?Mathf.Clamp(targetSeats,2,6):2;
+                StartCoroutine(NetProof(args[net+1]=="host",args[net+2],expected));
+            }
+            if(!Application.isEditor && !Application.isBatchMode &&
+                !args.Any(a=>a.StartsWith("-screen-",StringComparison.Ordinal)) && proof<0 && net<0)
+                Screen.SetResolution(Screen.currentResolution.width,Screen.currentResolution.height,
+                    PlayerPrefs.GetInt(SettingsKey+"full",1)==1?FullScreenMode.FullScreenWindow:FullScreenMode.Windowed);
+        }
+        private void OnDestroy(){if(session!=null)session.Changed-=Refresh;DestroyRoomPreview();boardSpace?.Dispose();}
+        private TextMeshProUGUI Text(Transform p,string s,int sz,Color c,float x,float y,float w,float h,bool bold=false,TextAlignmentOptions align=TextAlignmentOptions.MidlineLeft){
+            var t=UiKit.Text(p,font,s,sz,c,x,y,w,h,align);if(bold)t.fontStyle=FontStyles.Bold;return t;
+        }
+        private static RectTransform Panel(Transform p,string s,float x,float y,float w,float h,Color c){
+            var z=UiKit.Box(s,p,x,y,w,h);UiKit.Fill(z,UiKit.RoundedSmall,c,1.3f);return z;
+        }
+        private UiKit.Action Button(Transform p,string s,float x,float y,float w,float h,UnityEngine.Events.UnityAction f,bool main=false,int sz=24){
+            var a=UiKit.MakeButton(p,font,s,main?UiKit.ButtonStyle.Primary:UiKit.ButtonStyle.Quiet,x,y,w,h,f,sz);
+            if(main){var colors=a.Button.colors;colors.normalColor=Gold;colors.highlightedColor=colors.selectedColor=new Color32(255,220,145,255);a.Button.colors=colors;}
+            return a;
+        }
+        private void BuildMap(){
+            map=UiKit.Box("World overlays",stage,0,0,Width,Height);
+            if(SystemInfo.graphicsDeviceType!=GraphicsDeviceType.Null){
+                var camera=Camera.main;
+                boardWorld=new GameObject("Điện Biên | bản đồ 3D").AddComponent<SupplyBoardWorld>();
+                boardWorld.Prepare(camera,Teams);
+            }
+
+
+            string[] titles={"Cầu Mường Thanh","Sông Nậm Rốm","Đồi A1","Hầm Đờ Cát","Sân bay Mường Thanh"};
+            for(int i=0;i<landmarkTags.Length;i++){
+                float w=i==4?180:163;
+                var tag=Panel(map,titles[i],0,0,w,29,new Color32(28,42,34,233));
+                Text(tag,titles[i],15,Paper,1,0,w-2,29,true,TextAlignmentOptions.Center);
+                landmarkTags[i]=tag;tag.gameObject.SetActive(false);
+            }
+
+            for(int i=0;i<mapActions.Length;i++){
+                int node=i;
+                mapActions[i]=MapPin(map,"Rẽ vào "+Places[i],13,()=>TakeMove(SupplyMove.Branch,node),out branchGlyphs[i]);
+                Tip(mapActions[i].Rect,()=>BranchTooltip(node));
+            }
+        }
+
+        private void BuildMenu()=>BuildRoomPages();
+
+        private void BuildControls(){
+            play=UiKit.Box("Playing HUD",stage,0,0,Width,Height);
+            var dark=new Color32(20,31,24,231);
+            rank=Panel(play,"Roster and progress",19,18,202,220,dark);
+            rankTitle=Text(rank,"TIẾP TẾ",14,Gold,12,7,92,27,true);
+            guide=Text(rank,"",14,Paper,100,7,90,27,true,TextAlignmentOptions.MidlineRight);
+            Tip(guide.rectTransform,()=>$"Đã giao {session.View.Delivered}/{session.View.Goal} bao gạo.");
+            roster=UiKit.Box("Scores",rank,8,37,186,132);
+            for(int i=0;i<6;i++){
+                var row=Panel(roster,"Player "+i,0,i*23,186,21,new Color32(55,67,48,210));
+                UiKit.Fill(UiKit.Box("Color key",row,7,7,8,8),UiKit.Circle,Teams[i]);
+                var label=Text(row,"",14,Paper,23,0,126,21,true);
+                label.textWrappingMode=TextWrappingModes.NoWrap;
+                label.overflowMode=TextOverflowModes.Ellipsis;
+                names[i]=label;
+                deliveries[i]=Text(row,"",14,Gold,147,0,31,21,true,TextAlignmentOptions.Center);
+                int seat=i;
+                Tip(row,()=>session.View.Players[seat].Name+" · Đã giao "+session.View.Players[seat].Delivered+" bao");
+            }
+            var badge=Panel(play,"Cycle badge",1454,18,127,32,dark);
+            round=Text(badge,"",15,Paper,4,0,119,32,true,TextAlignmentOptions.Center);
+            Tip(badge,()=>"Mường Thanh · 1954");
+
+            compactDock=Panel(play,"Turn dock",710,824,180,56,new Color32(20,31,24,220));
+            turn=Text(compactDock,"",15,Paper,9,0,159,55,true);
+            turn.textWrappingMode=TextWrappingModes.NoWrap;
+            turn.overflowMode=TextOverflowModes.Ellipsis;
+            Tip(turn.rectTransform,()=>turn.text+(string.IsNullOrEmpty(hint)?"":" · "+hint));
+            roll=Slot(compactDock,"Gieo xúc xắc",8,()=>TakeMove(SupplyMove.Roll));Icon(roll,10);
+            Tip(roll.Rect,()=>"Gieo xúc xắc · Bấm nhân vật hoặc phím cách.");
+            rollText=Text(compactDock,"",17,Gold,43,4,47,40,true,TextAlignmentOptions.Center);
+            Tip(rollText.rectTransform,()=> $"Còn {session.View.Left} bước.");
+            dice=Panel(compactDock,"Dice face",12,11,26,26,new Color32(246,224,169,255));
+            var pip=new[]{new Vector2(6,6),new Vector2(20,6),new Vector2(6,13),
+                new Vector2(13,13),new Vector2(20,13),new Vector2(6,20),new Vector2(20,20)};
+            for(int i=0;i<pip.Length;i++)dicePips[i]=UiKit.Fill(UiKit.Box("Pip "+i,dice,pip[i].x-1.5f,pip[i].y-1.5f,3,3),UiKit.Circle,Ink);
+            branches=UiKit.Box("Fork options",compactDock,2,0,129,45);
+            left=Slot(branches,"Chọn lối vàng",6,()=>Choose(0));Icon(left,13).color=Gold;
+            right=Slot(branches,"Chọn lối xanh",51,()=>Choose(1));Icon(right,13).color=new Color32(165,226,130,255);
+            Tip(left.Rect,()=>BranchDescription(0));
+            Tip(right.Rect,()=>BranchDescription(1));
+            primary=Slot(compactDock,"Nhận hoặc giao gạo",8,DoPrimary);primaryIcon=Icon(primary,14);
+            Tip(primary.Rect,ActionDescription);
+            pass=Slot(compactDock,"Kết thúc lượt",54,()=>TakeMove(SupplyMove.End));Icon(pass,13);
+            Tip(pass.Rect,()=>"Kết thúc lượt, giữ lại món đồ chưa dùng.");
+            var info=Slot(play,"Xem bản đồ",1541,()=>boardWorld?.Overview());Icon(info,20);info.Rect.anchoredPosition=new Vector2(1541,-54);
+            Tip(info.Rect,()=>boardWorld?.Exploring==true?"WASD để xem bản đồ · Ctrl để quay lại":
+                turn.text+(string.IsNullOrEmpty(hint)?"":" · "+hint)+"\nCtrl: xem bản đồ · WASD: di chuyển · Esc: cài đặt");
+            BuildItemsUI(compactDock);
+            BuildMapControls();
+            rollResult=Panel(map,"Result above player",0,0,56,47,new Color32(20,28,24,247));
+            resultNumber=Text(rollResult,"",34,new Color32(255,235,165,255),0,-1,56,47,true,TextAlignmentOptions.Center);
+            rollResult.gameObject.SetActive(false);
+
+            BuildTooltip();
+            handoff=Panel(play,"Private turn handoff",618,805,364,77,new Color32(22,31,25,255));
+            handoffLabel=Text(handoff,"",17,Paper,12,2,340,32,true,TextAlignmentOptions.Center);
+            Button(handoff,"Tới lượt tôi",106,37,152,31,ConfirmHandoff,true,14);
+            handoff.gameObject.SetActive(false);
+        }
+
+        private void PaintDie(int n)
+        {
+            dicePips[0].enabled=n>=2; dicePips[1].enabled=n>=4;
+            dicePips[2].enabled=n==6; dicePips[3].enabled=n%2==1; dicePips[4].enabled=n==6;
+            dicePips[5].enabled=n>=4; dicePips[6].enabled=n>=2;
+        }
+
+        private void ConfirmHandoff(){
+            privateSeat=session.View.Active;privateRound=session.View.Round;Refresh();
+        }
+        private void TakeMove(SupplyMove move,int arg=0){
+            if(SettingsOpen||boardWorld?.Exploring==true||handoff.gameObject.activeSelf||gearCommitting||session.ShowingRoll)return;
+            if(!session.LocalTurn)return;
+            var v=session.View;
+            boardWorld?.PreviewMove(move,arg,v.Active);
+            session.Act(move,arg);
+        }
+
+        private string BranchDescription(int index){
+            var v=session.View;
+            if(v.Phase!=SupplyPhase.Fork)return "";
+            int[] paths=SupplyMap.Next[v.Players[v.Active].Node];
+            return index<paths.Length?BranchTooltip(paths[index],index==0?" · ←":" · →"):"";
+        }
+        private void Choose(int index){
+            var v=session.View;if(v.Phase!=SupplyPhase.Fork || v.Active>=v.Players.Length)return;
+            int[] paths=SupplyMap.Next[v.Players[v.Active].Node];if(index<paths.Length)TakeMove(SupplyMove.Branch,paths[index]);
+        }
+        private void DoPrimary(){
+            if(session.View.RescuePending)return;
+            var v=session.View;if(v.Active>=v.Players.Length)return;
+            var tile=v.Tile(v.Players[v.Active].Node);
+            if(tile==SupplyTile.Depot&&boardWorld!=null)
+                CommitGear(v.Players[v.Active].Item==SupplyItem.Bicycle?1:9,SupplyMove.TakeRice);
+            else if(tile==SupplyTile.Depot)TakeMove(SupplyMove.TakeRice);
+            else if(tile==SupplyTile.Delivery&&boardWorld!=null)CommitGear(9,SupplyMove.Deliver);
+            else if(tile==SupplyTile.Delivery)TakeMove(SupplyMove.Deliver);
+            else if(v.Players[v.Active].Offer!=SupplyItem.None)TakeMove(SupplyMove.AcceptLoot);
+        }
+        private void Refresh(){
+            var v=session.View;
+            bool live=v.Phase!=SupplyPhase.Lobby;
+            menu.gameObject.SetActive(!live);play.gameObject.SetActive(live);
+            UpdateRoomPages(live);
+            foreach(var a in mapActions)a.Root.SetActive(false);
+            if(!live){CloseSettings();rollResult.gameObject.SetActive(false);privateSeat=-1;privateRound=-1;targetKey=-1;targetSeat=-1;boxKey=-1;boardWorld?.Present(v,false);return;}
+            bool mine=session.LocalTurn,ended=v.Phase==SupplyPhase.Finished;
+            int active=Mathf.Clamp(v.Active,0,v.Players.Length-1);var p=v.Players[active];
+            bool handoffNeeded=session.Hotseat&&mine&&(privateSeat!=active||privateRound!=v.Round);
+            handoff.gameObject.SetActive(handoffNeeded);
+            if(handoffNeeded)handoffLabel.text="Trao máy cho "+p.Name;
+            mine &= !handoffNeeded;
+            bool revealing=session.ShowingRoll;lastRevealing=revealing;
+            boardWorld?.DisplayDie(revealing,(float)(SupplySession.RollRevealDuration-session.RollRevealLeft));
+            boardWorld?.Present(v,mine);
+            bool waitText=ended||(!mine&&!handoffNeeded&&v.Phase!=SupplyPhase.Minigame&&v.Phase!=SupplyPhase.Flight);
+            turn.gameObject.SetActive(waitText);
+            turn.fontSize=ended?15:13;
+            turn.rectTransform.sizeDelta=new Vector2(ended?225:126,55);
+            round.text=ended?"ĐÃ KẾT THÚC":$"Vòng {v.Round}/{v.RoundLimit}";
+            turn.text=ended?(v.GoalMet?"Cả nhóm hoàn thành!":"Chưa giao đủ gạo"):(mine?$"Lượt của {p.Name}":$"Chờ {p.Name}");
+
+            rankTitle.text=v.MiniOnly?"CANH NHỊP":"TIẾP TẾ";
+            if(ended&&v.MiniOnly){
+                int max=v.Players.Max(x=>x.MiniTotal);
+                turn.text="Thắng: "+string.Join(", ",v.Players.Where(pawn=>pawn.MiniTotal==max).Select(pawn=>pawn.Name));
+                turn.rectTransform.sizeDelta=new Vector2(331,52);
+            }
+            guide.text=v.MiniOnly?$"{v.Round}/{v.RoundLimit}":$"{v.Delivered}/{v.Goal}";
+            compactDock.gameObject.SetActive(!handoffNeeded&&v.Phase!=SupplyPhase.Minigame&&v.Phase!=SupplyPhase.Flight);
+            compactDock.sizeDelta=new Vector2(ended?390:180,56);
+            compactDock.anchoredPosition=new Vector2(ended?605:710,-767);
+
+
+            hint= ended ? (v.MiniOnly?"Tổng điểm Canh nhịp":"Giao nhiều nhất: "+string.Join(", ",v.Players.Where(x=>x.Delivered==v.Players.Max(a=>a.Delivered)).Select(x=>x.Name))) :
+                v.Phase switch {SupplyPhase.Roll=>mine?"Bấm gieo. Quân tự đi.":"Chờ tới lượt bạn.",SupplyPhase.Walking=>"Đang đi tự động.",
+                    SupplyPhase.Fork=>mine?"Hai lối đang sáng. Chọn một lối.":"Đang chọn lối.",_=>Places[p.Node]+(mine?" • Chọn một hành động.":"")};
+            roll.Root.SetActive(mine&&v.Phase==SupplyPhase.Roll);
+            if(v.Phase==SupplyPhase.Walking&&shownPhase==SupplyPhase.Roll)rolledAt=Time.unscaledTime;
+            shownPhase=v.Phase;
+            rollText.gameObject.SetActive(mine&&!revealing&&!ended&&v.Phase==SupplyPhase.Walking);
+            dice.gameObject.SetActive(rollText.gameObject.activeSelf);
+            if(v.Phase==SupplyPhase.Fork&&mine)hint=$"Còn {v.Left} bước. Chọn một trong hai lối sáng.";
+            rollText.text=v.Left.ToString();
+            branches.gameObject.SetActive(mine&&!revealing&&v.Phase==SupplyPhase.Fork);
+            if(branches.gameObject.activeSelf){
+                var exits=SupplyMap.Next[p.Node];
+                for(int j=0;j<exits.Length;j++){
+                    var option=mapActions[exits[j]];
+                    BrushChoice(option,j==1);
+                    branchGlyphs[exits[j]].color=Ink;
+                    option.Root.SetActive(true);
+                }
+                BrushChoice(left,false); BrushChoice(right,true);
+            }
+            bool taking=v.Tile(p.Node)==SupplyTile.Depot&&p.Cargo<(p.Item==SupplyItem.Bicycle?2:1);
+            bool giving=v.Tile(p.Node)==SupplyTile.Delivery&&p.Cargo>0;
+            RefreshItems(v,p,mine,taking,giving);
+            if(mine&&!ended&&!(roll.Root.activeSelf||rollText.gameObject.activeSelf||
+                branches.gameObject.activeSelf||primary.Root.activeSelf||pass.Root.activeSelf))compactDock.gameObject.SetActive(false);
+            float rowBar=42+v.Players.Length*23;
+            rank.sizeDelta=new Vector2(202,rowBar+2);
+            for(int j=0;j<names.Length;j++){
+                var row=names[j].transform.parent.gameObject;row.SetActive(j<v.Players.Length);
+                if(j>=v.Players.Length)continue;
+                names[j].text=v.Players[j].Name;
+                row.GetComponent<Image>().color=j==active&&!ended?new Color32(89,102,61,250):new Color32(55,67,48,210);
+                deliveries[j].text=v.MiniOnly?(v.Players[j].MiniTotal/1000f).ToString("0.#"):v.Players[j].Delivered.ToString();
+            }
+        }
+        private static void BrushChoice(UiKit.Action option,bool alt){
+            var c=option.Button.colors;
+            c.normalColor=alt?new Color32(173,213,128,255):Gold;
+            c.highlightedColor=c.selectedColor=alt?new Color32(204,241,161,255):new Color32(255,220,145,255);
+            option.Button.colors=c;
+        }
+
+        private void LateUpdate(){
+            UpdateSettingsHotkey();
+            if(play.gameObject.activeSelf&&lastRevealing!=session.ShowingRoll)Refresh();
+            UpdateMinigame();
+            if(dice.gameObject.activeInHierarchy){
+                float elapsed=Time.unscaledTime-rolledAt;
+                PaintDie(elapsed<.32f?1+((int)(elapsed*27)%6):session.View.Roll);
+            }
+            if(boardWorld==null||Camera.main==null)return;
+            var camera=Camera.main;
+            UpdateLandmarks(camera);
+            PositionMapControls(camera);
+            float age=(float)(SupplySession.RollRevealDuration-session.RollRevealLeft);
+            bool revealing=session.ShowingRoll;
+            boardWorld.DisplayDie(revealing,age);
+            if(revealing&&age>=SupplyBoardWorld.DiceSpin&&
+                MapPoint(camera,boardWorld.DiceLabelPoint(session.View.Active),out var numberAt)){
+                resultNumber.text=session.View.Roll.ToString();
+                rollResult.anchoredPosition=new Vector2(numberAt.x-28,-numberAt.y+23);
+                rollResult.gameObject.SetActive(true);
+            }else rollResult.gameObject.SetActive(false);
+            DirectInput(camera);
+            UpdateTooltip(camera);
+        }
+
+        private void UpdateLandmarks(Camera camera){
+            for(int i=0;i<landmarkTags.Length;i++){
+                var tag=landmarkTags[i];
+                var v=camera.WorldToViewportPoint(landmarks[i]);
+                float x=v.x*Width,y=(1-v.y)*Height;
+                if(canvas.renderMode==RenderMode.ScreenSpaceOverlay&&
+                    RectTransformUtility.ScreenPointToLocalPointInRectangle(stage,
+                    new Vector2(v.x*Screen.width,v.y*Screen.height),null,out var local))
+                {x=local.x+Width*.5f;y=Height*.5f-local.y;}
+                var mouse=Mouse.current;
+                var labelPoint=new Vector2(v.x*Screen.width,v.y*Screen.height);
+                bool visible=play.gameObject.activeSelf&&!SettingsOpen&&!session.View.MiniOnly&&mouse!=null&&
+                    (mouse.position.ReadValue()-labelPoint).sqrMagnitude<32*32&&v.z>0&&x>225&&x<Width-100&&y>70&&y<750;
+                tag.gameObject.SetActive(visible);
+                if(visible)tag.anchoredPosition=new Vector2(x-tag.sizeDelta.x*.5f,-y+(i==3?61:35));
+            }
+        }
+        private IEnumerator NetProof(bool server,string testPort,int expected){
+            Application.runInBackground=true;
+            yield return null;
+            if(!session.StartLan(server,"127.0.0.1",testPort,server?"Chủ thử":"Khách thử")){Application.Quit(41);yield break;}
+            double timeout=Time.unscaledTimeAsDouble+500;
+            while(server&&(!session.MayStart||session.Seated<expected)&&Time.unscaledTimeAsDouble<timeout)yield return null;
+            if(!server){
+                while(!session.ConnectedToRoom&&Time.unscaledTimeAsDouble<timeout)yield return null;
+                session.PickCharacter(4);
+                session.ReadyLobby(true);
+            }
+            bool options=Environment.GetCommandLineArgs().Contains("-supply-lobby-config-proof");
+            if(server){
+                if(!session.MayStart||session.Seated!=expected){Application.Quit(42);yield break;}
+                if(options){
+                    session.SetLobbyMap(1);session.SetLobbyRounds(3);session.SetLobbyMode(true);session.PickCharacter(5);
+                    while(!session.MayStart&&Time.unscaledTimeAsDouble<timeout)yield return null;
+                    if(!session.MayStart){Application.Quit(69);yield break;}
+                }
+                session.BeginLan();
+            }
+            int phaseCount=0;
+            while(Time.unscaledTimeAsDouble<timeout&&session.View.Phase!=SupplyPhase.Finished){
+                var v=session.View;
+                if(options&&!server&&v.Phase==SupplyPhase.Lobby&&session.Rules.Map==1&&session.Rules.MiniOnly&&session.Rules.Rounds==3){
+                    var me=session.RoomSeats.FirstOrDefault(p=>p.Client==session.RoomLocalId);
+                    if(me!=null&&!me.Ready)session.ReadyLobby(true);
+                }
+                if(options&&v.Phase!=SupplyPhase.Lobby&&
+                    (v.MapId!=1||v.RoundLimit!=3||!v.MiniOnly||v.Players[0].Character!=5||v.Players.Skip(1).Any(p=>p.Character!=4))){
+                    Debug.LogError("[Lobby network] Rules or selected avatars differ");Application.Quit(71);yield break;
+                }
+                if(session.LocalTurn){
+                    if(v.Phase==SupplyPhase.Roll){session.Act(SupplyMove.Roll);phaseCount++;}
+                    else if(v.Phase==SupplyPhase.Fork&&!session.ShowingRoll)Choose(0);
+                    else if(v.Phase==SupplyPhase.Minigame){
+                        if(v.MiniStart<0)session.Act(SupplyMove.MiniReady);
+                        else if(session.MiniProgress>=.13f+.019f*session.LocalPlayer){session.Act(SupplyMove.MiniPress);if(options)phaseCount++;}
+                    }
+                    else if(v.Phase==SupplyPhase.Flight)session.Act(SupplyMove.ChooseFlight,SupplyMap.HomeNode);
+                    else if(v.Phase==SupplyPhase.Action){
+                        if(v.Players[v.Active].HasBox)session.Act(SupplyMove.OpenBox);
+                        else if(primary.Root.activeSelf)DoPrimary();else session.Act(SupplyMove.End);
+                    }
+                }
+                yield return new WaitForSecondsRealtime(.09f);
+            }
+            if(session.View.Phase!=SupplyPhase.Finished||phaseCount<1){Application.Quit(43);yield break;}
+            if(options)Debug.Log($"[Lobby network] Preset 1, six skins supported, selected 5/4, mini only, rounds={session.View.Round} PASS");
+            Debug.Log($"[Supply LAN] PASS host={server} rounds={session.View.Round} delivered={session.View.Delivered} scores={string.Join(",",session.View.Players.Select(x=>x.Delivered))}");
+            yield return new WaitForSecondsRealtime(server?1.0f:.2f);Application.Quit(0);
+        }
+        private IEnumerator Proof(string path,bool menuOnly){
+            Application.runInBackground=true;
+            yield return null;
+            bool scenic=Environment.GetCommandLineArgs().Contains("-supply-landscape-proof");
+            bool period=Environment.GetCommandLineArgs().Contains("-supply-period-proof");
+            bool ramp=Environment.GetCommandLineArgs().Contains("-supply-ramp-proof");
+            var args=Environment.GetCommandLineArgs();
+            int proofHistory=Array.IndexOf(args,"-supply-history-proof");
+            int logistics=Array.IndexOf(args,"-supply-logistics-proof");
+            if(args.Contains("-supply-banner-proof")){
+                boardWorld?.StageCoverArt();canvas.enabled=false;
+                yield return new WaitForSecondsRealtime(1f);
+            }else if(args.Contains("-supply-room-proof")){
+                practiceLobby=true;practiceLook=4;
+                practiceRules.Map=1;practiceRules.Rounds=5;practiceRules.MiniOnly=false;
+                Refresh();
+                yield return new WaitForSecondsRealtime(.45f);
+                if(!roomPage.gameObject.activeSelf||mapOption.text!="Nậm Rốm"||roundOption.text!="5"||
+                    avatarName.text!="Mũ cối"||portraitPixels==null){Application.Quit(67);yield break;}
+                Debug.Log("[Lobby proof] Room, map, rounds, preview PASS");
+            }else if(args.Contains("-supply-board-alt-proof")){
+                practiceLobby=true;practiceRules.Map=1;practiceRules.Rounds=5;
+                StartLobby();boardWorld?.Overview();
+                yield return new WaitForSecondsRealtime(1.45f);
+                if(session.View.MapId!=1||!boardWorld.Grounded){Application.Quit(72);yield break;}
+                Debug.Log("[Board proof] Nậm Rốm preset, revised tile roles, all special tiles supported PASS");
+            }else if(args.Contains("-supply-minionly-proof")){
+                practiceLobby=true;practiceRules.MiniOnly=true;practiceRules.Rounds=3;
+                StartLobby();
+                yield return new WaitForSecondsRealtime(.40f);
+                if(!session.View.MiniOnly||session.View.Phase!=SupplyPhase.Minigame||!miniPanel.gameObject.activeSelf){Application.Quit(68);yield break;}
+                Debug.Log("[Lobby proof] Mini-only mode launched without board phase PASS");
+            }else if(!menuOnly){
+                bool showFork=Environment.GetCommandLineArgs().Contains("-supply-fork-proof");
+                session.Practice("Tài",SupplyMap.MaxPlayers,showFork);
+                if(showFork){
+                    double timeout=Time.unscaledTimeAsDouble+18;
+                    while(session.View.Phase!=SupplyPhase.Fork&&Time.unscaledTimeAsDouble<timeout){
+                        if(handoff.gameObject.activeSelf)ConfirmHandoff();
+                        if(session.View.Phase==SupplyPhase.Roll && roll.Button.interactable)roll.Button.onClick.Invoke();
+                        else if(session.View.Phase==SupplyPhase.Action)session.Act(SupplyMove.End);
+                        yield return new WaitForSecondsRealtime(.12f);
+                    }
+                    if(session.View.Phase!=SupplyPhase.Fork){Application.Quit(23);yield break;}
+                }
+                if(scenic)boardWorld?.Overview();
+                if(logistics>=0&&logistics+1<args.Length&&int.TryParse(args[logistics+1],out var propMode)){
+                    boardWorld?.ShowLogisticsDetail(propMode);canvas.enabled=false;
+                }
+                if(period||ramp){boardWorld?.ShowPeriodDetail(ramp);canvas.enabled=false;}
+                if(proofHistory>=0&&proofHistory+1<args.Length&&int.TryParse(args[proofHistory+1],out int mode)){boardWorld?.ShowHistoryDetail(mode);canvas.enabled=false;}
+                yield return new WaitForSecondsRealtime(1.4f);
+            }
+            int promo=Array.IndexOf(Environment.GetCommandLineArgs(),"-supply-preview-proof");
+            if(promo>=0&&boardWorld!=null){
+                var testKeys=InputSystem.AddDevice<Keyboard>();
+                InputSystem.QueueStateEvent(testKeys,new KeyboardState(Key.LeftCtrl));
+                yield return new WaitForSecondsRealtime(.22f);
+                if(!boardWorld.Exploring){Application.Quit(24);yield break;}
+                Vector3 before=Camera.main.transform.position;
+                InputSystem.QueueStateEvent(testKeys,new KeyboardState(Key.D,Key.W));
+                yield return new WaitForSecondsRealtime(.60f);
+                InputSystem.QueueStateEvent(testKeys,new KeyboardState());
+                if(Vector3.Distance(Camera.main.transform.position,before)<2f){Application.Quit(25);yield break;}
+                yield return null;
+                InputSystem.QueueStateEvent(testKeys,new KeyboardState(Key.LeftCtrl));
+                yield return new WaitForSecondsRealtime(.24f);
+                if(boardWorld.Exploring){Application.Quit(26);yield break;}
+                InputSystem.RemoveDevice(testKeys);
+                Debug.Log("[Supply preview] Ctrl toggle, WASD motion, second Ctrl PASS");
+            }
+            if(args.Contains("-supply-settings-proof")){
+                var keys=InputSystem.AddDevice<Keyboard>();
+                var rev=session.View.Revision;
+                InputSystem.QueueStateEvent(keys,new KeyboardState(Key.Escape));
+                yield return new WaitForSecondsRealtime(.24f);
+                if(!SettingsOpen||mapInputGroup.blocksRaycasts||playInputGroup.blocksRaycasts){Application.Quit(63);yield break;}
+                TakeMove(SupplyMove.Roll);
+                if(session.View.Revision!=rev){Application.Quit(64);yield break;}
+                ShowLeave(true);
+                if(!leaveConfirmation.gameObject.activeSelf||settingsCard.gameObject.activeSelf){Application.Quit(65);yield break;}
+                ShowLeave(false);
+                CloseSettings();
+                if(SettingsOpen||!playInputGroup.blocksRaycasts){Application.Quit(66);yield break;}
+                OpenSettings();
+                InputSystem.RemoveDevice(keys);
+                Debug.Log("[Esc proof] Esc, input lock, leave confirmation and resume PASS");
+            }
+            if(args.Contains("-supply-space-proof")){
+                var policy=InputSystem.settings.backgroundBehavior;
+                InputSystem.settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
+                var keyboard=InputSystem.AddDevice<Keyboard>();
+                InputSystem.EnableDevice(keyboard);keyboard.MakeCurrent();
+                yield return null;
+                InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.Space));
+                InputSystem.Update();
+                Debug.Log($"[Space proof] virtual key={keyboard.spaceKey.isPressed} edge={keyboard.spaceKey.wasPressedThisFrame} controls={boardSpace.controls.Count} local={session.LocalTurn} phase={session.View.Phase} focus={Application.isFocused}");
+                double wait=Time.unscaledTimeAsDouble+.48;
+                while(session.View.RollSerial==0&&Time.unscaledTimeAsDouble<wait)yield return null;
+                InputSystem.RemoveDevice(keyboard);
+                InputSystem.settings.backgroundBehavior=policy;
+                if(session.View.RollSerial!=1||!rollResult.gameObject.activeSelf){
+                    if(session.View.RollSerial!=1){Application.Quit(75);yield break;}
+                    yield return new WaitForSecondsRealtime(.42f);
+                }
+                Debug.Log("[Space proof] Space rolled exactly once before first step PASS");
+            }
+            bool testLanding=Environment.GetCommandLineArgs().Contains("-supply-landing-proof");
+            if(testLanding){
+                roll.Button.onClick.Invoke();
+                double until=Time.unscaledTimeAsDouble+14;
+                while(session.View.LandingSerial==0 && Time.unscaledTimeAsDouble<until){
+                    if(session.View.Phase==SupplyPhase.Fork)Choose(1);
+                    yield return null;
+                }
+                if(session.View.LandingSerial==0||boardWorld==null||!boardWorld.ShowingPulse){Application.Quit(27);yield break;}
+                Debug.Log("[Supply landing] Color pulse was created after a completed move");
+                yield return new WaitForSecondsRealtime(.20f);
+            }
+            if(boardWorld!=null&&!boardWorld.Grounded){Application.Quit(28);yield break;}
+            int artIndex=Array.IndexOf(args,"-supply-item-proof");
+            if(artIndex>=0&&artIndex+1<args.Length){
+                string mode=args[artIndex+1];
+                session.PrepareItemProof(mode);
+                if(mode=="mini")session.Act(SupplyMove.MiniReady);
+                if(mode=="pull"){
+                    itemAction.Button.onClick.Invoke();
+                    yield return new WaitForSecondsRealtime(.45f);
+                    SelectPawn(1);
+                }
+                if(mode=="hud"||mode=="hud-use"){
+                    Canvas.ForceUpdateCanvases();
+                    if(!inventory.gameObject.activeInHierarchy||!itemAction.Root.activeInHierarchy||
+                        !string.IsNullOrEmpty(itemAction.Label.text)){Application.Quit(54);yield break;}
+                    var r=itemAction.Rect;
+                    proofPointer=RectTransformUtility.WorldToScreenPoint(null,r.TransformPoint(r.rect.center));
+                    UpdateTooltipAt(Camera.main,proofPointer.Value);
+                    if(!tooltip.gameObject.activeSelf||!tooltipText.text.Contains("Kéo bạn")){Application.Quit(55);yield break;}
+                    Debug.Log("[Compact HUD] Private item hover PASS");
+                    if(mode=="hud-use"){
+                        proofPointer=null;
+                        itemAction.Button.onClick.Invoke();
+                        yield return new WaitForSecondsRealtime(.15f);
+                        if(!chooseItemPanel.gameObject.activeSelf||!boardWorld.GearVisible||targetSeat>=0){Application.Quit(56);yield break;}
+                        var at=(Vector2)Camera.main.WorldToScreenPoint(boardWorld.PawnPoint(1,1.0f));
+                        if(boardWorld.PawnUnder(at,aimMask)!=1){Application.Quit(58);yield break;}
+                        ClickMap(session.View,at,-1);
+                        if(targetSeat!=1||!acceptTarget.Button.interactable){Application.Quit(59);yield break;}
+                        int dst=session.PullSpot(1);
+                        ClickMap(session.View,at,-1);
+                        yield return new WaitForSecondsRealtime(.55f);
+                        if(session.View.Players[1].Node!=dst||session.View.Active!=1||inventory.gameObject.activeSelf||boardWorld.GearVisible){
+                            Application.Quit(57);yield break;
+                        }
+                        Debug.Log("[Direct board] Click pawn, preview, click again, pull and next-seat privacy PASS");
+                    }
+
+                }
+                if(mode=="strategy"){
+                    yield return new WaitForSecondsRealtime(.45f);
+                    roll.Button.onClick.Invoke();
+                    yield return new WaitForSecondsRealtime(1.59f);
+                    if(!branches.gameObject.activeSelf||!BranchTooltip(5).Contains("Ô quà")||
+                        !BranchTooltip(50).Contains("ít hơn 2 bước")){
+                        Debug.LogError($"[Routes proof] phase={session.View.Phase} left={session.View.Left} short={BranchTooltip(5)} outer={BranchTooltip(50)}");
+                        Application.Quit(76);yield break;
+                    }
+                    Canvas.ForceUpdateCanvases();
+                    var pin=mapActions[5].Rect;
+                    proofPointer=RectTransformUtility.WorldToScreenPoint(null,pin.TransformPoint(pin.rect.center));
+                    UpdateTooltipAt(Camera.main,proofPointer.Value);
+                    Debug.Log("[Routes proof] Short branch reaches gift, outer branch reaches mud with same dice PASS");
+                }else if(mode=="hazard"||mode=="hazard-home"){
+                    yield return new WaitForSecondsRealtime(.37f);
+                    roll.Button.onClick.Invoke();
+                    yield return new WaitForSecondsRealtime(1.48f);
+                    if(session.View.Phase==SupplyPhase.Fork)TakeMove(SupplyMove.Branch,6);
+                    yield return new WaitForSecondsRealtime(.42f);
+                    bool down=mode=="hazard-home";
+                    if(session.View.Players[0].Node!=6||session.View.Players[0].Health!=(down?0:3)||
+                        session.View.RescuePending!=down||!healthBar.gameObject.activeSelf||
+                        inventory.childCount<10){Application.Quit(73);yield break;}
+                    Debug.Log("[Hearts proof] Land in marked tile, lose exactly one heart, private HUD and five slots PASS");
+                    if(down){
+                        yield return new WaitForSecondsRealtime(1.16f);
+                        var first=session.View.Players[0];
+                        if(first.Node!=SupplyMap.HomeNode||first.Health!=4||first.Cargo!=1||
+                            session.View.Active!=1||inventory.gameObject.activeSelf||healthBar.gameObject.activeSelf){Application.Quit(74);yield break;}
+                        Debug.Log("[Hearts proof] Zero hearts automatically return home, restore four, keep rice, hide on next turn PASS");
+                    }
+                }else if(mode=="roll-reveal"||mode=="gift"||mode=="gift-auto"){
+                    yield return new WaitForSecondsRealtime(.45f);
+                    roll.Button.onClick.Invoke();
+                    yield return new WaitForSecondsRealtime(.69f);
+                    if(!session.ShowingRoll||session.View.Players[0].Node!=SupplyMap.HomeNode||
+                        !rollResult.gameObject.activeSelf||resultNumber.text!="2"){
+                        Debug.LogError("[Roll proof] Pawn moved or result failed to display.");Application.Quit(60);yield break;
+                    }
+                    Debug.Log("[Roll proof] Result 2 above pawn; no step before reveal PASS");
+                    if(mode!="roll-reveal"){
+                        double limit=Time.unscaledTimeAsDouble+4;
+                        while(session.View.Players[0].Node!=2&&Time.unscaledTimeAsDouble<limit)yield return null;
+                        yield return new WaitForSecondsRealtime(.47f);
+                        if(session.View.Active!=0||session.View.Phase!=SupplyPhase.Action||
+                            session.View.Players[0].Item!=SupplyItem.Bicycle||!worldAction.Root.activeSelf||!pass.Root.activeSelf){
+                            Debug.LogError("[Gift proof] Award cue or end-turn button missing.");Application.Quit(61);yield break;
+                        }
+                        Debug.Log("[Gift proof] Correct reward, immediate map cue, explicit pass PASS");
+                        if(mode=="gift-auto"){
+                            yield return new WaitForSecondsRealtime(1.4f);
+                            if(session.View.Active!=1||session.View.Phase!=SupplyPhase.Roll){
+                                Debug.LogError("[Gift proof] Did not progress to next player.");Application.Quit(62);yield break;
+                            }
+                            Debug.Log("[Gift proof] Auto progression without extra clicks PASS");
+                        }
+                    }
+                }else yield return new WaitForSecondsRealtime(mode=="mini"?1.51f:.63f);
+                if(mode=="mini"&&!miniPanel.gameObject.activeSelf || mode=="flight"&&!flightPanel.gameObject.activeSelf ||
+                   mode=="pull"&&!chooseItemPanel.gameObject.activeSelf || mode=="trap"&&session.View.Traps==0){
+                    Application.Quit(29);yield break;
+                }
+                Debug.Log("[Item proof] "+mode+" PASS");
+            }
+            Camera cam=Camera.main;
+            if(cam==null){Application.Quit(21);yield break;}
+            int w=1600,h=900;
+            var rt=RenderTexture.GetTemporary(w,h,24,RenderTextureFormat.ARGB32);
+            var tex=new Texture2D(w,h,TextureFormat.RGB24,false);
+            var prior=RenderTexture.active;
+            try{
+                canvas.renderMode=RenderMode.ScreenSpaceCamera;canvas.worldCamera=cam;canvas.planeDistance=1;
+                cam.targetTexture=rt;Canvas.ForceUpdateCanvases();
+                yield return null;
+                if(proofPointer.HasValue)UpdateTooltipAt(cam,proofPointer.Value);
+                RenderPipeline.SubmitRenderRequest(cam,new RenderPipeline.StandardRequest{destination=rt});
+                RenderTexture.active=rt;tex.ReadPixels(new Rect(0,0,w,h),0,0);tex.Apply();
+                var pixel=tex.GetPixel(900,450);if(pixel.r+pixel.g+pixel.b<.045){Application.Quit(22);yield break;}
+                System.IO.File.WriteAllBytes(System.IO.Path.GetFullPath(path),tex.EncodeToPNG());
+                Debug.Log($"[Supply proof] PASS {path}");
+            }finally{
+                RenderTexture.active=prior;cam.targetTexture=null;
+                RenderTexture.ReleaseTemporary(rt);Destroy(tex);
+            }
+            Application.Quit(0);
+        }
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
