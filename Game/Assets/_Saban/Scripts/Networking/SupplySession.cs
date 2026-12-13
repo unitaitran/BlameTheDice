@@ -38,7 +38,7 @@ namespace Saban.Networking
             manager=GetComponent<NetworkManager>();
             var transport=GetComponent<NetworkTransport>() ?? DirectIpConnectionProvider.CreateTransport(gameObject);
             manager.NetworkConfig=new NetworkConfig {
-                NetworkTransport=transport, EnableSceneManagement=false, ConnectionApproval=true, ProtocolVersion=130
+                NetworkTransport=transport, EnableSceneManagement=false, ConnectionApproval=true, ProtocolVersion=131
             };
             connection=new DirectIpConnectionProvider(manager,transport);
             manager.ConnectionApprovalCallback=Approve;
@@ -216,6 +216,39 @@ namespace Saban.Networking
             lastPublished=-1;Schedule();Publish(true);
         }
 
+        public void PrepareCuChiProof(int round){
+            var args=Environment.GetCommandLineArgs();
+            if((Array.IndexOf(args,"-supply-cuchi-spotlight-proof")<0&&Array.IndexOf(args,"-supply-cuchi-fork-proof")<0)||online)return;
+            LocalPlayer=0;Hotseat=false;
+            game=new SupplyGame(1967,()=>3);
+            game.Start(new[]{"Tài","An","Bình","Châu","Dung","Giang"},new[]{true,true,true,true,true,true},
+                new SupplyRoomRules{Map=SupplyRoomRules.CuChiMap,Rounds=9},new[]{0,3,2,4,5,1},true);
+            View=game.View;
+            View.Round=Mathf.Clamp(round,1,3);
+            View.SpotlightMask=SupplyRoomRules.SpotlightForRound(View.Round);
+            int lit=Enumerable.Range(0,SupplyMap.CellCount).First(i=>
+                (SupplyRoomRules.DeskTheme(View.MapId,i)&View.SpotlightMask)!=0);
+            View.Players[0].Node=lit;View.Players[0].ArchiveKinds=7;
+            View.Players[1].Delivered=1;View.Players[1].LampMarks=1;View.Delivered=1;
+            View.Phase=SupplyPhase.Action;
+            if(!game.CanAct(0,SupplyMove.Deliver))throw new InvalidOperationException("A lit desk must accept a completed set.");
+            scheduledRollSerial=View.RollSerial;
+            lastPublished=-1;Schedule();Publish(true);
+        }
+
+        public void PrepareCuChiForkProof(int origin){
+            if(Array.IndexOf(Environment.GetCommandLineArgs(),"-supply-cuchi-fork-proof")<0||online)return;
+            PrepareCuChiProof(1);
+            if(origin<0||origin>=SupplyMap.CellCount||View.Next(origin).Length<2)
+                throw new InvalidOperationException("The fork proof requires a valid junction.");
+            View.Players[0].Node=origin;View.Players[1].Node=View.Next(origin)[0];
+            View.Phase=SupplyPhase.Roll;
+            if(!game.Command(0,SupplyMove.Roll)||View.Phase!=SupplyPhase.Fork)
+                throw new InvalidOperationException("A valid junction must offer more than one exit.");
+            scheduledRollSerial=View.RollSerial;
+            lastPublished=-1;Schedule();Publish(true);
+        }
+
         private void NewGame(string[] list,bool[] humans,SupplyRoomRules rules=null,int[] characters=null){
             ResetParallelClient();
             var args=Environment.GetCommandLineArgs();
@@ -299,13 +332,13 @@ namespace Saban.Networking
             if(packet.View.Players.Length>capacity||(packet.Seats?.Length??0)>capacity||
                packet.Counting<0||packet.Counting>capacity)return;
             var incoming=packet.View;
-            if(incoming.ArchiveWinnerMask<0||incoming.ArchiveWinnerMask>63)return;
+            if(incoming.ArchiveWinnerMask<0||incoming.ArchiveWinnerMask>63||incoming.SpotlightMask<0||incoming.SpotlightMask>7)return;
             if(incoming.MapId<0||incoming.MapId>=SupplyRoomRules.MapCount||(incoming.DeliveredKinds&~7)!=0||
                (incoming.ParallelMini&&(!incoming.MiniOnly||!receivedRules.MiniOnly)))return;
             if(incoming.Phase!=SupplyPhase.Lobby &&
                 (packet.Rules==null||packet.Rules.Map!=incoming.MapId||packet.Rules.MiniOnly!=incoming.MiniOnly||incoming.Players.Length<2||
                 incoming.Active<0||incoming.Active>=incoming.Players.Length||
-                incoming.Players.Any(p=>p==null||p.Node<0||p.Node>=SupplyMap.CellCount||((p.CargoKinds|p.ArchiveKinds)&~7)!=0)))return;
+                incoming.Players.Any(p=>p==null||p.Node<0||p.Node>=SupplyMap.CellCount||p.LampMarks<0||p.LampMarks>SupplyRoomRules.MaxRounds||((p.CargoKinds|p.ArchiveKinds)&~7)!=0)))return;
             if(Trace){
                 var pv=packet.View;
                 bool allowed=packet.Seat==pv.Active&&pv.Phase!=SupplyPhase.Lobby&&pv.Phase!=SupplyPhase.Finished;

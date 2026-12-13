@@ -58,6 +58,10 @@ namespace Saban.UI
         private SupplyBoardWorld boardWorld;
         private readonly RectTransform[] landmarkTags=new RectTransform[5];
         private static readonly string[] ValleyTitles={"Cầu Mường Thanh","Sông Nậm Rốm","Đồi A1","Hầm Đờ Cát","Sân bay Mường Thanh"};
+        private static readonly string[] MuseumTitles={"Vườn mì","Sân đan lát","Dốc xuống","Phòng ánh đèn","Bàn trưng bày"};
+        private static readonly Vector3[] MuseumSpots={
+            new(33,2.2f,35),new(-32,2.2f,33),new(-54,0,0),new(-27,-2.2f,-20),new(24,-2.2f,-22)
+        };
         private static readonly string[] ArchiveTitles={"Phố đèn","Vườn gạch","Sông Thạch Hãn","Lối ven sông","Sân triển lãm"};
         private static readonly Vector3[] ArchiveSpots={
             new(43,3.6f,23),new(-33,4,27),new(2,.58f,6),new(-34,2,-31),new(38,3.3f,-25)
@@ -100,6 +104,7 @@ namespace Saban.UI
                 int expected=net+3<args.Length && int.TryParse(args[net+3],out int targetSeats)?Mathf.Clamp(targetSeats,2,ceiling):2;
                 bool host=args[net+1]=="host";
                 StartCoroutine(parallel?EightLanProof(host,args[net+2],expected):
+                    args.Contains("-supply-cuchi-lan-proof")?CuChiLanProof(host,args[net+2],expected):
                     args.Contains("-supply-quang-lan-proof")?QuangLanProof(host,args[net+2],expected):NetProof(host,args[net+2],expected));
             }
             if(!Application.isEditor && !Application.isBatchMode &&
@@ -162,7 +167,10 @@ namespace Saban.UI
                 names[i]=label;
                 deliveries[i]=Text(row,"",14,Gold,147,0,31,21,true,TextAlignmentOptions.Center);
                 int seat=i;
-                Tip(row,()=>session.View.Players[seat].Name+(ArchiveBoard?" · Đã trưng bày "+session.View.Players[seat].Delivered+" album":
+                lampTotals[i]=Text(row,"",14,Mint,146,0,31,21,true,TextAlignmentOptions.Center);
+                lampTotals[i].gameObject.SetActive(false);
+                Tip(row,()=>session.View.Players[seat].Name+(MuseumBoard?$" · {session.View.Players[seat].Delivered} album · {session.View.Players[seat].LampMarks} dấu đèn":
+                    ArchiveBoard?" · Đã trưng bày "+session.View.Players[seat].Delivered+" album":
                     session.View.MiniOnly?" · Điểm minigame":
                     " · Đã giao "+session.View.Players[seat].Delivered+(RiverBoard?" kiện":" bao")));
             }
@@ -171,7 +179,7 @@ namespace Saban.UI
             Tip(badge,()=>{
                 var v=session.View;
                 if(v.MiniOnly)return "Minigame";
-                string mapName=ArchiveBoard?"Ký ức bên Thạch Hãn · Triển lãm hư cấu":RiverBoard?"Sông Bạch Đằng":BoardNames[v.MapId]+" · 1954";
+                string mapName=MuseumBoard?"Địa đạo Củ Chi · Không gian trưng bày hư cấu":ArchiveBoard?"Ký ức bên Thạch Hãn · Triển lãm hư cấu":RiverBoard?"Sông Bạch Đằng":BoardNames[v.MapId]+" · 1954";
                 if(!v.RuntimeFolk||v.Round<2||v.MiniWinnerRound!=v.Round-1||v.MiniRanks.Length!=v.Players.Length||
                     v.Phase==SupplyPhase.Minigame)return mapName;
                 var order=Enumerable.Range(0,v.Players.Length).OrderBy(i=>v.MiniRanks[i]).Select(i=>v.Players[i].Name);
@@ -294,8 +302,8 @@ namespace Saban.UI
             round.text=ended?"ĐÃ KẾT THÚC":$"Vòng {v.Round}/{v.RoundLimit}";
             turn.text=ended?(ArchiveBoard?ArchiveWinners(v):v.GoalMet?"Cả nhóm hoàn thành!":RiverBoard?"Chưa đủ 3 loại hàng":"Chưa giao đủ gạo"):(mine?$"Lượt của {p.Name}":$"Chờ {p.Name}");
 
-            rankTitle.text=ArchiveBoard?"ALBUM":RiverBoard?"GIAO HÀNG":"TIẾP TẾ";
-            var boardLabels=ArchiveBoard?ArchiveTitles:RiverBoard?RiverTitles:ValleyTitles;
+            rankTitle.text=MuseumBoard?"KẾT QUẢ":ArchiveBoard?"ALBUM":RiverBoard?"GIAO HÀNG":"TIẾP TẾ";
+            var boardLabels=MuseumBoard?MuseumTitles:ArchiveBoard?ArchiveTitles:RiverBoard?RiverTitles:ValleyTitles;
             for(int i=0;i<landmarkLabels.Length;i++)landmarkLabels[i].text=boardLabels[i];
             if(ended&&ArchiveBoard)turn.rectTransform.sizeDelta=new Vector2(370,52);
             guide.text=ArchiveBoard?v.Delivered.ToString():$"{v.Delivered}/{v.Goal}";
@@ -304,7 +312,7 @@ namespace Saban.UI
             compactDock.anchoredPosition=new Vector2(ended?605:710,-767);
 
 
-            hint= ended ? (ArchiveBoard?"Xếp hạng theo album, rồi đến số thẻ còn lại.":"Giao nhiều nhất: "+string.Join(", ",v.Players.Where(x=>x.Delivered==v.Players.Max(a=>a.Delivered)).Select(x=>x.Name))) :
+            hint= ended ? (MuseumBoard?"Xếp theo album, rồi dấu đèn, rồi số thẻ còn lại.":ArchiveBoard?"Xếp hạng theo album, rồi đến số thẻ còn lại.":"Giao nhiều nhất: "+string.Join(", ",v.Players.Where(x=>x.Delivered==v.Players.Max(a=>a.Delivered)).Select(x=>x.Name))) :
                 v.Phase switch {SupplyPhase.Roll=>mine?"Bấm gieo. Quân tự đi.":"Chờ tới lượt bạn.",SupplyPhase.Walking=>"Đang đi tự động.",
                     SupplyPhase.Fork=>mine?"Hai lối đang sáng. Chọn một lối.":"Đang chọn lối.",_=>PlaceAt(p.Node)+(mine?" • Chọn một hành động.":"")};
             roll.Root.SetActive(mine&&v.Phase==SupplyPhase.Roll);
@@ -339,6 +347,10 @@ namespace Saban.UI
                 var row=names[j].transform.parent.gameObject;row.SetActive(j<v.Players.Length);
                 if(j>=v.Players.Length)continue;
                 names[j].text=v.Players[j].Name;
+                names[j].rectTransform.sizeDelta=new Vector2(MuseumBoard?83:126,21);
+                deliveries[j].rectTransform.anchoredPosition=new Vector2(MuseumBoard?105:147,0);
+                lampTotals[j].gameObject.SetActive(MuseumBoard);
+                if(MuseumBoard)lampTotals[j].text=v.Players[j].LampMarks.ToString();
                 bool winner=ended&&ArchiveBoard&&(v.ArchiveWinnerMask&(1<<j))!=0;
                 row.GetComponent<Image>().color=winner?new Color32(114,87,40,250):j==active&&!ended?new Color32(89,102,61,250):new Color32(55,67,48,210);
                 deliveries[j].text=v.Players[j].Delivered.ToString();
@@ -380,7 +392,7 @@ namespace Saban.UI
         private void UpdateLandmarks(Camera camera){
             for(int i=0;i<landmarkTags.Length;i++){
                 var tag=landmarkTags[i];
-                var v=camera.WorldToViewportPoint(ArchiveBoard?ArchiveSpots[i]:RiverBoard?RiverSpots[i]:landmarks[i]);
+                var v=camera.WorldToViewportPoint(MuseumBoard?MuseumSpots[i]:ArchiveBoard?ArchiveSpots[i]:RiverBoard?RiverSpots[i]:landmarks[i]);
                 float x=v.x*Width,y=(1-v.y)*Height;
                 if(canvas.renderMode==RenderMode.ScreenSpaceOverlay&&
                     RectTransformUtility.ScreenPointToLocalPointInRectangle(stage,
@@ -539,6 +551,104 @@ namespace Saban.UI
                         Debug.LogError("[Eight HUD] Parallel controls or ranked seats not ready");Application.Quit(111);yield break;
                     }
                     Debug.Log($"[Eight HUD] {shown.FolkKind}, round={shown.Round}, results={results}, 8 seats, no board PASS");
+                }
+            }else if(args.Contains("-supply-cuchi-lobby-proof")){
+                practiceLobby=true;seats=SupplyRoomRules.BoardCapacity;practiceLook=2;
+                practiceRules.Map=SupplyRoomRules.QuangTriMap;practiceRules.Rounds=9;practiceRules.MiniOnly=false;
+                Refresh();hostSettings[1].Button.onClick.Invoke();
+                yield return new WaitForSecondsRealtime(.75f);
+                if(!roomPage.gameObject.activeInHierarchy||practiceRules.Map!=SupplyRoomRules.CuChiMap||
+                    !archiveCaption.gameObject.activeInHierarchy||mapOption.text!="Địa đạo Củ Chi"||
+                    !archiveSubtitle.text.Contains("hư cấu")||boardPostcards[practiceRules.Map]==null||
+                    boardPostcard.texture!=boardPostcards[practiceRules.Map]||
+                    lobbyCards.Count(c=>c.Content.activeInHierarchy&&c.Pixels!=null&&c.Portrait.enabled)!=SupplyRoomRules.BoardCapacity){
+                    Debug.LogError("[Museum lobby] Missing postcard, title or portraits");Application.Quit(132);yield break;
+                }
+                Debug.Log("[Museum lobby] Quảng Trị to Củ Chi, six seats, museum postcard and caption PASS");
+            }else if(args.Contains("-supply-cuchi-fork-proof")){
+                int forkArgument=Array.IndexOf(args,"-supply-cuchi-fork-proof")+1;
+                int origin=41;
+                if(forkArgument<args.Length&&!args[forkArgument].StartsWith("-",StringComparison.Ordinal)&&
+                    !int.TryParse(args[forkArgument],out origin)){Application.Quit(138);yield break;}
+                if(origin<0||origin>=SupplyMap.CellCount||SupplyRoomRules.Next(SupplyRoomRules.CuChiMap,origin,1).Length<2){
+                    Debug.LogError("[Museum fork] Invalid fork origin");Application.Quit(138);yield break;
+                }
+                session.PrepareCuChiForkProof(origin);
+                yield return new WaitForSecondsRealtime(1.64f);
+                var fork=session.View;
+                var camera=Camera.main;
+                if(!MuseumBoard||boardWorld==null||camera==null||fork.Phase!=SupplyPhase.Fork||
+                    fork.Players.Length!=SupplyRoomRules.BoardCapacity||session.LocalPlayer!=fork.Active||
+                    fork.Players[fork.Active].Node!=origin||!branches.gameObject.activeInHierarchy||
+                    !archiveShelf.gameObject.activeInHierarchy||inventory.gameObject.activeSelf||healthBar.gameObject.activeSelf||
+                    Enumerable.Range(0,3).Any(k=>archiveChecks[k].enabled!=((fork.Players[fork.Active].ArchiveKinds&(1<<k))!=0))){
+                    Debug.LogError("[Museum fork] Expected a six-seat choice with only the local player's hand");Application.Quit(139);yield break;
+                }
+                Canvas.ForceUpdateCanvases();
+                PositionMapControls(camera);
+                var torso=boardWorld.PawnPoint(fork.Active,.91f);
+                if(!MapPoint(camera,torso,out _)||boardWorld.PawnUnder(camera.WorldToScreenPoint(torso),1<<fork.Active)!=fork.Active){
+                    Debug.LogError("[Museum fork] Active player is not in the camera hit region");Application.Quit(140);yield break;
+                }
+                foreach(int dest in RouteOptions(fork)){
+                    var pin=mapActions[dest];
+                    var top=pin.Rect.anchoredPosition;
+                    if(!pin.Root.activeInHierarchy||pin.Rect.localScale.x<=0||top.x<0||top.x+pin.Rect.rect.width>Width||
+                        top.y>0||-top.y+pin.Rect.rect.height>Height){
+                        Debug.LogError($"[Museum fork] Offscreen branch {origin}->{dest} ({top})");Application.Quit(141);yield break;
+                    }
+                    if(dest==fork.Players[1].Node&&MapPoint(camera,boardWorld.PawnPoint(1,2.75f),out var crown)&&
+                        crown.y>58&&-top.y+pin.Rect.rect.height>crown.y){
+                        Debug.LogError("[Museum fork] Branch covers a player's portrait");Application.Quit(142);yield break;
+                    }
+                }
+                proofPointer=Vector2.zero;
+                Debug.Log($"[Museum fork] node={origin}, active pawn, both branch pins and local album PASS");
+            }else if(args.Contains("-supply-cuchi-spotlight-proof")){
+                int index=Array.IndexOf(args,"-supply-cuchi-spotlight-proof")+1;
+                if(index>=args.Length||!int.TryParse(args[index],out int lightRound)||lightRound<1||lightRound>3){
+                    Debug.LogError("[Museum HUD] Expected phase 1, 2 or 3");Application.Quit(133);yield break;
+                }
+                session.PrepareCuChiProof(lightRound);
+                int focus=Array.IndexOf(args,"-supply-cuchi-focus");
+                if(focus>=0&&focus+1<args.Length&&int.TryParse(args[focus+1],out int museumNode))
+                    boardWorld?.ProofBoardView(Mathf.Clamp(museumNode,-1,SupplyMap.CellCount-1),session.View.Round);
+                yield return new WaitForSecondsRealtime(1.56f);
+                var museum=session.View;
+                int lit=lightRound==1?3:lightRound==2?6:5;
+                if(!MuseumBoard||boardWorld==null||boardWorld.MarkedCount!=SupplyMap.CellCount||
+                    museum.SpotlightMask!=lit||!tideBadge.gameObject.activeInHierarchy||!lightStrip.gameObject.activeInHierarchy||
+                    tideLabel.gameObject.activeSelf||!albumSymbol.gameObject.activeInHierarchy||!lampHeader.gameObject.activeInHierarchy||
+                    lampTotals[1].text!="1"||deliveries[1].text!="1"||!archiveShelf.gameObject.activeInHierarchy||
+                    !primary.Root.activeInHierarchy||!primary.Button.interactable||inventory.gameObject.activeSelf||
+                    healthBar.gameObject.activeSelf||marketStatus.gameObject.activeSelf||archiveChecks.Any(c=>!c.enabled)||
+                    Enumerable.Range(0,3).Any(k=>lightBars[k].enabled!=((lit&(1<<k))!=0)||archiveGlyphs[k].sprite!=GearSprite(32+k))){
+                    Debug.LogError("[Museum HUD] Wrong light, score, private cards, deposit or tile coverage");Application.Quit(134);yield break;
+                }
+                Canvas.ForceUpdateCanvases();
+                proofPointer=RectTransformUtility.WorldToScreenPoint(null,tideBadge.TransformPoint(tideBadge.rect.center));
+                UpdateTooltipAt(Camera.main,proofPointer.Value);
+                if(!tooltip.gameObject.activeSelf||tooltipText.text!=SpotlightTip()){
+                    Debug.LogError("[Museum HUD] Spotlight tooltip unavailable");Application.Quit(135);yield break;
+                }
+                if(!args.Contains("-supply-spotlight-hover")){proofPointer=Vector2.zero;tooltip.gameObject.SetActive(false);}
+                Debug.Log($"[Museum HUD] phase={lightRound}, mask={lit}, {boardWorld.MarkedCount} tiles, private cards, public albums and light marks PASS");
+                if(args.Contains("-supply-cutaway-motion")){
+                    bool clear=boardWorld.VerifyCutawayMotion(out var motionReport);
+                    Debug.Log("[Museum motion] "+motionReport);
+                    if(!clear){Application.Quit(136);yield break;}
+                }
+                if(args.Contains("-supply-cutaway-perf"))yield return MeasureCutawayPerformance();
+                if(args.Contains("-supply-spotlight-deposit")){
+                    primary.Button.onClick.Invoke();
+                    yield return new WaitForSecondsRealtime(.31f);
+                    var first=session.View.Players[0];
+                    if(first.ArchiveKinds!=0||first.Delivered!=1||first.LampMarks!=1||
+                        session.View.Active==0||archiveShelf.gameObject.activeInHierarchy||
+                        deliveries[0].text!="1"||lampTotals[0].text!="1"){
+                        Debug.LogError("[Museum HUD] One-click deposit, stamp or privacy failure");Application.Quit(137);yield break;
+                    }
+                    Debug.Log("[Museum HUD] One-click deposit +1 album, +1 mark, inactive seat cards hidden PASS");
                 }
             }else if(args.Contains("-supply-quang-lobby-proof")){
                 practiceLobby=true;seats=SupplyRoomRules.BoardCapacity;practiceLook=1;
@@ -861,6 +971,13 @@ namespace Saban.UI
             Camera cam=Camera.main;
             if(cam==null){Application.Quit(21);yield break;}
             int w=1600,h=900;
+            int captureArg=Array.IndexOf(args,"-supply-proof-capture-size");
+            if(captureArg>=0&&captureArg+1<args.Length){
+                string[] size=args[captureArg+1].Split('x');
+                if(size.Length!=2||!int.TryParse(size[0],out w)||!int.TryParse(size[1],out h)||
+                    w<640||w>3840||h<360||h>2160){Application.Quit(145);yield break;}
+            }
+            int liveWidth=Screen.width,liveHeight=Screen.height;
             var rt=RenderTexture.GetTemporary(w,h,24,RenderTextureFormat.ARGB32);
             var tex=new Texture2D(w,h,TextureFormat.RGB24,false);
             var prior=RenderTexture.active;
@@ -869,9 +986,20 @@ namespace Saban.UI
                 cam.targetTexture=rt;Canvas.ForceUpdateCanvases();
                 yield return null;
                 if(proofPointer.HasValue)UpdateTooltipAt(cam,proofPointer.Value);
+                if(args.Contains("-supply-cuchi-fork-proof")){
+                    Canvas.ForceUpdateCanvases();
+                    PositionMapControls(cam);
+                    foreach(int tile in RouteOptions(session.View)){
+                        if(!mapActions[tile].Root.activeInHierarchy||mapActions[tile].Rect.localScale.x<=0){
+                            Debug.LogError($"[Museum frame] Branch {tile} absent at captured viewport {w}x{h}.");
+                            Application.Quit(146);yield break;
+                        }
+                    }
+                    Debug.Log($"[Museum frame] Both alternatives in capture {w}x{h}; live {liveWidth}x{liveHeight} PASS");
+                }
                 RenderPipeline.SubmitRenderRequest(cam,new RenderPipeline.StandardRequest{destination=rt});
                 RenderTexture.active=rt;tex.ReadPixels(new Rect(0,0,w,h),0,0);tex.Apply();
-                var pixel=tex.GetPixel(900,450);if(pixel.r+pixel.g+pixel.b<.045){Application.Quit(22);yield break;}
+                var pixel=tex.GetPixel(w*9/16,h/2);if(pixel.r+pixel.g+pixel.b<.045){Application.Quit(22);yield break;}
                 System.IO.File.WriteAllBytes(System.IO.Path.GetFullPath(path),tex.EncodeToPNG());
                 Debug.Log($"[Supply proof] PASS {path}");
             }finally{

@@ -81,6 +81,7 @@ namespace Saban.UI
         private string ActionDescription(){
             if(!session.LocalTurn)return "";
             var p=OwnPawn();
+            if(MuseumBoard)return DeskBenefit(p.Node);
             if(ArchiveBoard)return "Nộp trọn bộ tại bàn trưng bày · +1 album";
             if(RiverBoard)return session.View.Tile(p.Node)==SupplyTile.Delivery?
                 "Gửi về chợ: "+CrateList(p.CargoKinds&~session.View.DeliveredKinds):

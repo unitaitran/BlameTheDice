@@ -59,7 +59,7 @@ namespace Saban.Editor
                 scenes=new[]{Scene},locationPathName=path,target=BuildTarget.StandaloneWindows64,options=BuildOptions.StrictMode});
             if(result.summary.result!=BuildResult.Succeeded||!File.Exists(path))throw new InvalidOperationException("Supply build failed.");
             File.WriteAllText(Path.Combine(folder,"build-info.json"),JsonUtility.ToJson(new Meta {
-                title="Blame the Dice!",englishTitle="Blame the Dice!",vietnameseTitle="Gieo Xong Tính",mode="SupplyBoard",edition="QuangTri-Rain-Preview",editor=Application.unityVersion,target="StandaloneWindows64",
+                title="Blame the Dice!",englishTitle="Blame the Dice!",vietnameseTitle="Gieo Xong Tính",mode="SupplyBoard",edition="CuChi-Spotlight-Cutaway",editor=Application.unityVersion,target="StandaloneWindows64",
                 backend="Mono",utc=DateTime.UtcNow.ToString("O"),development=false},true));
             Debug.Log("[Supply Build] PASS "+result.summary.totalSize);
         }

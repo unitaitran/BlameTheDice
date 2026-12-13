@@ -10,7 +10,7 @@ namespace Saban.Core
     [Serializable] public sealed class SupplyPawn
     {
         public string Name;
-        public int Node, Cargo=1, Delivered, Slow, Immunity, CargoKinds, ArchiveKinds;
+        public int Node, Cargo=1, Delivered, Slow, Immunity, CargoKinds, ArchiveKinds, LampMarks;
         public int Character=-1,MiniTotal,Health=SupplyMap.MaxHealth;
         public SupplyItem Item, Offer;
         public bool HasBox;
@@ -27,7 +27,7 @@ namespace Saban.Core
         public bool GoalMet;
         public int LandingSerial, LandingNode=-1, PrivateTargetMask;
         public int RollSerial;
-        public int MapId,RoundLimit=10,DeliveredKinds,ArchiveWinnerMask;
+        public int MapId,RoundLimit=10,DeliveredKinds,ArchiveWinnerMask,SpotlightMask;
         public int[] Next(int node)=>SupplyRoomRules.Next(MapId,node,Round);
         public bool MiniOnly,RuntimeFolk;
         public bool ParallelMini,MiniHasChallenge;
@@ -113,13 +113,13 @@ namespace Saban.Core
             for(int i=0;i<names.Length;i++){
                 string name=string.IsNullOrWhiteSpace(names[i])?$"Người {i+1}":names[i].Trim();
                 v.Players[i]=new SupplyPawn{Name=name.Length>18?name.Substring(0,18):name,Human=humans[i],
-                    Node=v.MiniOnly?SupplyMap.HomeNode:SupplyRoomRules.StartNode(v.MapId,i),Cargo=v.MapId is SupplyRoomRules.BachDangMap or SupplyRoomRules.QuangTriMap?0:1,Character=characters!=null&&i<characters.Length?Math.Max(0,Math.Min(SupplyRoomRules.CharacterCount-1,characters[i])):-1};
+                    Node=v.MiniOnly?SupplyMap.HomeNode:SupplyRoomRules.StartNode(v.MapId,i),Cargo=v.MapId==SupplyRoomRules.BachDangMap||SupplyRoomRules.IsArchiveMap(v.MapId)?0:1,Character=characters!=null&&i<characters.Length?Math.Max(0,Math.Min(SupplyRoomRules.CharacterCount-1,characters[i])):-1};
             }
             // The later seat in a two-player river match starts with one cloth crate.
             if(v.MapId==SupplyRoomRules.BachDangMap&&names.Length==2&&!v.MiniOnly){
                 v.Players[1].Cargo=1;v.Players[1].CargoKinds=2;
             }
-            v.Active=0;v.Round=1;v.Roll=v.Left=v.Delivered=0;v.Goal=v.MapId==SupplyRoomRules.QuangTriMap?0:v.MapId==SupplyRoomRules.BachDangMap?3:names.Length*2;v.DeliveredKinds=v.ArchiveWinnerMask=0;v.LastFrom=v.LastTo=-1;
+            v.Active=0;v.Round=1;v.Roll=v.Left=v.Delivered=0;v.Goal=SupplyRoomRules.IsArchiveMap(v.MapId)?0:v.MapId==SupplyRoomRules.BachDangMap?3:names.Length*2;v.DeliveredKinds=v.ArchiveWinnerMask=0;v.LastFrom=v.LastTo=-1;
             v.LandingNode=-1;v.LandingSerial=0;v.RollSerial=0;v.RollUntil=-1;v.GoalMet=false;v.Traps=0;v.MiniScores=Array.Empty<int>();v.MiniRanks=Array.Empty<int>();
             v.MiniStart=-1;v.MiniTarget=.5f;v.MiniWinner=-1;v.MiniWinnerRound=0;v.FlightSerial=0;
             v.FlightSeat=v.FlightFrom=v.FlightTo=-1;v.ForcedStop=false;v.RescuePending=false;v.BurstSerial=0;v.BurstNode=-1;
@@ -127,7 +127,11 @@ namespace Saban.Core
             v.Phase=SupplyPhase.Roll;Stamp("Gieo xúc xắc để bắt đầu.");
         }
 
-        private void Stamp(string line){View.Notice=line;View.Revision++;}
+        private void Stamp(string line){
+            var v=View;
+            v.SpotlightMask=v.MapId==SupplyRoomRules.CuChiMap&&!v.MiniOnly?SupplyRoomRules.SpotlightForRound(v.Round):0;
+            v.Notice=line;v.Revision++;
+        }
         private static bool HasTrap(SupplyView v,int node)=>(v.Traps&(1L<<node))!=0;
         private static bool GoodNode(int n)=>n>=0&&n<SupplyMap.CellCount;
         private static int Cap(SupplyPawn p)=>p.Item==SupplyItem.Bicycle?2:1;
@@ -137,7 +141,7 @@ namespace Saban.Core
             bool see=!v.ParallelMini&&seat>=0&&seat==v.Active&&seat<v.Players.Length&&v.Phase!=SupplyPhase.Lobby&&v.Phase!=SupplyPhase.Finished;
             var r=new SupplyView{
                 Phase=v.Phase,Active=v.Active,Round=v.Round,Roll=v.Roll,Left=v.Left,Delivered=v.Delivered,
-                MapId=v.MapId,DeliveredKinds=v.DeliveredKinds,ArchiveWinnerMask=v.ArchiveWinnerMask,RoundLimit=v.RoundLimit,MiniOnly=v.MiniOnly,RuntimeFolk=v.RuntimeFolk,RollSerial=v.RollSerial,RollUntil=v.RollUntil,Goal=v.Goal,LastFrom=v.LastFrom,LastTo=v.LastTo,Revision=v.Revision,Notice=v.Notice,GoalMet=v.GoalMet,
+                MapId=v.MapId,DeliveredKinds=v.DeliveredKinds,ArchiveWinnerMask=v.ArchiveWinnerMask,SpotlightMask=v.SpotlightMask,RoundLimit=v.RoundLimit,MiniOnly=v.MiniOnly,RuntimeFolk=v.RuntimeFolk,RollSerial=v.RollSerial,RollUntil=v.RollUntil,Goal=v.Goal,LastFrom=v.LastFrom,LastTo=v.LastTo,Revision=v.Revision,Notice=v.Notice,GoalMet=v.GoalMet,
                 LandingSerial=v.LandingSerial,LandingNode=v.LandingNode,ForcedStop=v.ForcedStop,RescuePending=v.RescuePending,Traps=v.Traps,
                 FlightSerial=v.FlightSerial,FlightSeat=v.FlightSeat,FlightFrom=v.FlightFrom,FlightTo=v.FlightTo,
                 BurstSerial=v.BurstSerial,BurstNode=v.BurstNode,
@@ -156,7 +160,7 @@ namespace Saban.Core
             if(see){r.PrivateTargetMask=Targets(seat);r.PrivatePull=GetPullPreview(seat);}
             for(int i=0;i<v.Players.Length;i++){
                 var p=v.Players[i];bool visible=see&&i==seat;
-                r.Players[i]=new SupplyPawn{Name=p.Name,Node=p.Node,Human=p.Human,Delivered=p.Delivered,Character=p.Character,MiniTotal=p.MiniTotal,
+                r.Players[i]=new SupplyPawn{Name=p.Name,Node=p.Node,Human=p.Human,Delivered=p.Delivered,LampMarks=p.LampMarks,Character=p.Character,MiniTotal=p.MiniTotal,
                     Cargo=visible?p.Cargo:0,CargoKinds=visible?p.CargoKinds:0,ArchiveKinds=visible?p.ArchiveKinds:0,Health=visible?p.Health:0,Item=visible?p.Item:SupplyItem.None,Slow=visible?p.Slow:0,
                     Immunity=visible?p.Immunity:0,HasBox=visible&&p.HasBox,Offer=visible?p.Offer:SupplyItem.None,
                     Gifts=visible?(SupplyItem[])p.Gifts.Clone():Array.Empty<SupplyItem>()};
@@ -187,7 +191,7 @@ namespace Saban.Core
             var p=v.Players[player];var tile=View.Tile(p.Node);
             if(move==SupplyMove.Roll)return v.Phase==SupplyPhase.Roll;
             if(move==SupplyMove.Branch)return v.Phase==SupplyPhase.Fork&&Array.IndexOf(v.Next(p.Node),arg)>=0;
-            if(v.MapId==SupplyRoomRules.QuangTriMap)
+            if(SupplyRoomRules.IsArchiveMap(v.MapId))
                 return v.Phase==SupplyPhase.Action&&(move==SupplyMove.End||move==SupplyMove.Deliver&&tile==SupplyTile.Delivery&&p.ArchiveKinds==7);
             if(move==SupplyMove.ChooseFlight)return v.Phase==SupplyPhase.Flight&&GoodNode(arg);
             if(v.Phase!=SupplyPhase.Action)return false;
@@ -254,9 +258,12 @@ namespace Saban.Core
                     p.CargoKinds=(p.CargoKinds&~v.DeliveredKinds)|SupplyRoomRules.CrateAt(p.Node);
                     p.Cargo=SupplyRoomRules.CrateCount(p.CargoKinds);
                     outcome=$"{p.Name} đã nhận kiện hàng.";break;
-                case SupplyMove.Deliver when v.MapId==SupplyRoomRules.QuangTriMap:
+                case SupplyMove.Deliver when SupplyRoomRules.IsArchiveMap(v.MapId):
                     p.ArchiveKinds=0;p.Delivered++;v.Delivered++;
-                    outcome=$"{p.Name} đã nộp một bộ tư liệu.";break;
+                    int theme=SupplyRoomRules.DeskTheme(v.MapId,p.Node);
+                    bool lamp=(theme&SupplyRoomRules.SpotlightForRound(v.Round))!=0;
+                    if(lamp)p.LampMarks++;
+                    outcome=lamp?$"{p.Name} đã mở trưng bày và nhận 1 Dấu đèn.":$"{p.Name} đã nộp một bộ tư liệu.";break;
                 case SupplyMove.Deliver when v.MapId==SupplyRoomRules.BachDangMap:
                     int delivered=p.CargoKinds&~v.DeliveredKinds;
                     p.Delivered+=SupplyRoomRules.CrateCount(delivered);
@@ -336,11 +343,11 @@ namespace Saban.Core
                     }
                     notice=v.ForcedStop?"Không nhận đồ khi bị bẫy chặn.":"Dừng đúng ô Vật dụng.";
                     break;
-                case SupplyTile.Depot when v.MapId==SupplyRoomRules.QuangTriMap:
-                    int archive=SupplyRoomRules.ArchiveAt(tile);
+                case SupplyTile.Depot when SupplyRoomRules.IsArchiveMap(v.MapId):
+                    int archive=SupplyRoomRules.ArchiveAt(v.MapId,tile);
                     p.ArchiveKinds|=archive;
                     notice="Quầy bản sao tư liệu.";break;
-                case SupplyTile.Delivery when v.MapId==SupplyRoomRules.QuangTriMap:
+                case SupplyTile.Delivery when SupplyRoomRules.IsArchiveMap(v.MapId):
                     notice="Bàn tiếp nhận tư liệu.";break;
                 case SupplyTile.Depot when v.MapId==SupplyRoomRules.BachDangMap:notice="Điểm nhận kiện hàng.";break;
                 case SupplyTile.Delivery when v.MapId==SupplyRoomRules.BachDangMap:notice="Chợ nhận kiện hàng.";break;
@@ -358,19 +365,19 @@ namespace Saban.Core
         }
         private bool BoardGoalMet(){
             var v=View;
-            return v.MapId==SupplyRoomRules.QuangTriMap?v.Delivered>0:v.Delivered>=v.Goal;
+            return SupplyRoomRules.IsArchiveMap(v.MapId)?v.Delivered>0:v.Delivered>=v.Goal;
         }
         private bool BoardIsFinal(){
             var v=View;
-            return v.Round>=v.RoundLimit||v.MapId!=SupplyRoomRules.QuangTriMap&&BoardGoalMet();
+            return v.Round>=v.RoundLimit||!SupplyRoomRules.IsArchiveMap(v.MapId)&&BoardGoalMet();
         }
         private void FinishBoard(string outcome){
             var v=View;
-            if(v.MapId==SupplyRoomRules.QuangTriMap){
+            if(SupplyRoomRules.IsArchiveMap(v.MapId)){
                 int best=-1;
                 for(int i=0;i<v.Players.Length;i++){
                     var p=v.Players[i];
-                    int score=4*p.Delivered+SupplyRoomRules.CrateCount(p.ArchiveKinds);
+                    int score=4*(SupplyMap.MaxRounds+1)*p.Delivered+4*p.LampMarks+SupplyRoomRules.CrateCount(p.ArchiveKinds);
                     if(score>best){best=score;v.ArchiveWinnerMask=0;}
                     if(score==best)v.ArchiveWinnerMask|=1<<i;
                 }
@@ -561,7 +568,7 @@ namespace Saban.Core
                 v.Round++;StartMinigame();return;
             }
             bool final=v.RuntimeFolk&&BoardIsFinal();
-            RewardMini(!final&&v.MapId!=SupplyRoomRules.QuangTriMap);
+            RewardMini(!final&&!SupplyRoomRules.IsArchiveMap(v.MapId));
             if(final){
                 FinishBoard("Đã kết thúc trận.");return;
             }
@@ -572,7 +579,7 @@ namespace Saban.Core
                 for(int seat=0;seat<v.MiniRanks.Length;seat++)folkTurnOrder[v.MiniRanks[seat]-1]=seat;
                 v.Active=folkTurnOrder[0];
             }
-            if(v.MapId==SupplyRoomRules.QuangTriMap){StartTurn($"{winnerName} nhất trò dân gian.");return;}
+            if(SupplyRoomRules.IsArchiveMap(v.MapId)){StartTurn($"{winnerName} nhất trò dân gian.");return;}
             StartTurn($"{winnerName} nhất minigame. Đã phát quà ngẫu nhiên cho top {Math.Min(lastRank,v.Players.Length)}.");
         }
 
@@ -621,8 +628,10 @@ namespace Saban.Core
         private int ArchiveLandingScore(int node,SupplyPawn pawn){
             var v=View;
             bool Target(int id)=>pawn.ArchiveKinds==7?v.Tile(id)==SupplyTile.Delivery:
-                (SupplyRoomRules.ArchiveAt(id)&~pawn.ArchiveKinds)!=0;
-            return DistanceToBoardTarget(node,Target);
+                (SupplyRoomRules.ArchiveAt(v.MapId,id)&~pawn.ArchiveKinds)!=0;
+            if(v.MapId!=SupplyRoomRules.CuChiMap||pawn.ArchiveKinds!=7)return DistanceToBoardTarget(node,Target);
+            if(!Target(node))return 2+DistanceToBoardTarget(node,Target);
+            return (SupplyRoomRules.DeskTheme(v.MapId,node)&SupplyRoomRules.SpotlightForRound(v.Round))!=0?0:1;
         }
         private int RiverLandingScore(int node,SupplyPawn pawn){
             var v=View;
@@ -656,7 +665,7 @@ namespace Saban.Core
             }
             var tile=View.Tile(node);
             if(View.MapId==SupplyRoomRules.BachDangMap)return RiverLandingScore(node,pawn);
-            if(View.MapId==SupplyRoomRules.QuangTriMap)return ArchiveLandingScore(node,pawn);
+            if(SupplyRoomRules.IsArchiveMap(View.MapId))return ArchiveLandingScore(node,pawn);
             bool rice=pawn.Cargo>0;
             if(rice&&tile==SupplyTile.Delivery||!rice&&tile==SupplyTile.Depot)return 0;
             if(tile==SupplyTile.Tools)return 2;

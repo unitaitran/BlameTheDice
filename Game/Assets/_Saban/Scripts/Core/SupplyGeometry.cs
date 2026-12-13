@@ -14,9 +14,11 @@ namespace Saban.Core
             (6f,-1f),(-2f,50f),(-22f,24f),(-25f,36f),(-23f,49f),(-15f,62f),(-5f,70f),(7f,72f),
             (38f,40f),(45f,54f),(60f,58f),(86f,0f)
         };
-        public static (float X,float Z)[] BoardCells(int map)=>map==SupplyRoomRules.QuangTriMap?QuangTriBoard.Cells:map==SupplyRoomRules.BachDangMap?BachDangBoard.Cells:Cells;
-        public static string District(int map,int node)=>map==SupplyRoomRules.QuangTriMap?QuangTriBoard.District(node):map==SupplyRoomRules.BachDangMap?BachDangBoard.District(node):District(node);
+        public static (float X,float Z)[] BoardCells(int map)=>map==SupplyRoomRules.CuChiMap?CuChiBoard.Cells:map==SupplyRoomRules.QuangTriMap?QuangTriBoard.Cells:map==SupplyRoomRules.BachDangMap?BachDangBoard.Cells:Cells;
+        public static string District(int map,int node)=>map==SupplyRoomRules.CuChiMap?CuChiBoard.District(node):map==SupplyRoomRules.QuangTriMap?QuangTriBoard.District(node):map==SupplyRoomRules.BachDangMap?BachDangBoard.District(node):District(node);
         public static float QuangTriWalkHeight(int node)=>QuangTriBoard.Heights[node];
+        public static float CuChiGroundHeight(float z)=>CuChiBoard.Height(z);
+        public static float CuChiWalkHeight(int node)=>CuChiGroundHeight(CuChiBoard.Cells[node].Z);
         public static string District(int node)=>node switch{
             3 or 4 or 5 or 6 or 50 or 51 or 52 or 53 => "Rừng sườn tây",
             7 or 8 or 9 or 10 or 38 or 39 or 49 or 54 or 55 => "Bãi cao phía bắc",

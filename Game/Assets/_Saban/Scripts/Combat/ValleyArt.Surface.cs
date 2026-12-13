@@ -85,6 +85,7 @@ namespace Saban.Combat
 
         private float Ridge(int x, int z)
         {
+            if(museum) return MuseumHeight(x,z);
             if(gallery) return GardenHeight(x,z);
             if(tidal) return TidalHeight(x,z);
             if(muongThanh) return MuongThanhHeight(x,z);
@@ -122,7 +123,7 @@ namespace Saban.Combat
                 Vector3 p = points[i]+offset;
                 float outside = tidal?Mathf.Max(Mathf.Abs(p.x),Mathf.Abs(p.z))-52:Mathf.Max(Mathf.Abs(p.x-28)-28, Mathf.Abs(p.z-18)-18);
                 if (outside > (muongThanh?42:16)) { projected.Add(new Vector2(-999,-999)); continue; }
-                float altitude = gallery?Mathf.Max(0,p.y-GalleryRoadY(new Vector2(p.x,p.z))):tidal?Mathf.Max(0,p.y-TideBench(p.x,p.z)):Mathf.Max(0,p.y-3.06f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(1,19,outside)));
+                float altitude = museum?Mathf.Max(0,p.y-MuseumRoadY(new Vector2(p.x,p.z))):gallery?Mathf.Max(0,p.y-GalleryRoadY(new Vector2(p.x,p.z))):tidal?Mathf.Max(0,p.y-TideBench(p.x,p.z)):Mathf.Max(0,p.y-3.06f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(1,19,outside)));
                 projected.Add(new Vector2((p.x+WashX-.51f*altitude)*Density-.5f,
                     (p.z+WashZ+.823f*altitude)*Density-.5f));
             }
@@ -179,7 +180,7 @@ namespace Saban.Combat
                 triangles[t++]=a; triangles[t++]=c; triangles[t++]=b;
                 triangles[t++]=b; triangles[t++]=c; triangles[t++]=c+1;
             }
-            var land = new Mesh {name=tidal?"Tidal terraces and marsh":"Valley and outer ridges", vertices=vertices, triangles=triangles};
+            var land = new Mesh {name=museum?"Museum garden and cutaway floor":tidal?"Tidal terraces and marsh":"Valley and outer ridges", vertices=vertices, triangles=triangles};
             land.RecalculateNormals();
             Attach(land,earth,false,null);
         }

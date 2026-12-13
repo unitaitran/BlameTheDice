@@ -28,6 +28,7 @@ namespace Saban.UI
         private readonly RenderTexture[] boardPostcards = new RenderTexture[SupplyRoomRules.MapCount];
         private RawImage lobbyBackdrop, boardPostcard;
         private RectTransform archiveCaption;
+        private TMP_Text archiveSubtitle;
         private TMP_Text seatSummary, seatLabel, previewLabel, mapFieldTitle;
         private Texture2D lobbyGlow;
         private bool drawingLobby;
@@ -43,7 +44,7 @@ namespace Saban.UI
         private Texture2D portraitPixels;
         private const int CoverLayer=29;
         private const string NamePref="Saban.Supply.profile";
-        private static readonly string[] BoardNames={"Mường Thanh","Nậm Rốm","Bạch Đằng","Thành cổ Quảng Trị"};
+        private static readonly string[] BoardNames={"Mường Thanh","Nậm Rốm","Bạch Đằng","Thành cổ Quảng Trị","Địa đạo Củ Chi"};
         private string SavedName=>PlayerPrefs.GetString(NamePref,"Dân công");
         private void BuildRoomPages(){
             menu=UiKit.Box("Front end",stage,0,0,Width,Height);
@@ -142,7 +143,7 @@ namespace Saban.UI
             var badge=Panel(crop,"Map index",12,12,147,32,new Color32(13,28,29,220));
             previewLabel=Text(badge,"",14,Paper,3,0,141,32,true,TextAlignmentOptions.Center);
             archiveCaption=Panel(crop,"Curated exhibition",9,171,408,33,new Color32(17,34,37,231));
-            Text(archiveCaption,"Ký ức bên Thạch Hãn  ·  Triển lãm hư cấu",15,Paper,4,0,400,33,true,TextAlignmentOptions.Center);
+            archiveSubtitle=Text(archiveCaption,"",15,Paper,4,0,400,33,true,TextAlignmentOptions.Center);
             mapOption=RoomRule(config,"Bản đồ",284,0,delta=>ChangeRules(0,delta));
             modeOption=RoomRule(config,"Chế độ",374,4,delta=>ChangeRules(2,delta));
             roundOption=RoomRule(config,"Số vòng",464,2,delta=>ChangeRules(1,delta));
@@ -365,13 +366,13 @@ namespace Saban.UI
             var position=cam.transform.position;var rotation=cam.transform.rotation;
             var previous=cam.targetTexture;float fov=cam.fieldOfView;
             var postcard=new RenderTexture(852,424,24,RenderTextureFormat.ARGB32){name="Lobby · "+BoardNames[id]};
-            bool river=id==SupplyRoomRules.BachDangMap,archive=id==SupplyRoomRules.QuangTriMap;
-            var focus=archive?new Vector3(25,1.8f,31):river?new Vector3(0,.95f,26):id==0?landmarks[0]:landmarks[1];
-            var offset=archive?new Vector3(9.7f,14,-21.8f):river?new Vector3(-13,15,-22):id==0?new Vector3(-6.2f,9.9f,-14):new Vector3(10,12,-18);
+            bool river=id==SupplyRoomRules.BachDangMap,archive=SupplyRoomRules.IsArchiveMap(id),cuChi=id==SupplyRoomRules.CuChiMap;
+            var focus=cuChi?new Vector3(-48,0,-1):archive?new Vector3(25,1.8f,31):river?new Vector3(0,.95f,26):id==0?landmarks[0]:landmarks[1];
+            var offset=cuChi?new Vector3(16,13,-19):archive?new Vector3(9.7f,14,-21.8f):river?new Vector3(-13,15,-22):id==0?new Vector3(-6.2f,9.9f,-14):new Vector3(10,12,-18);
             try{
                 if(river||archive)boardWorld.PreviewBoard(id);
                 cam.transform.SetPositionAndRotation(focus+offset,Quaternion.LookRotation(-offset));
-                cam.fieldOfView=archive?42:river?41:39;
+                cam.fieldOfView=cuChi?43:archive?42:river?41:39;
                 cam.targetTexture=postcard;
                 RenderPipeline.SubmitRenderRequest(cam,new RenderPipeline.StandardRequest{destination=postcard});
                 boardPostcards[id]=postcard;
@@ -411,8 +412,9 @@ namespace Saban.UI
             lobbyBackdrop.enabled=lobbyBackdrop.texture!=null;
             boardPostcard.texture=opts.MiniOnly?heroImage.texture:boardPostcards[opts.Map];
             if(boardPostcard.texture==null)boardPostcard.texture=heroImage.texture;
-            archiveCaption.gameObject.SetActive(!opts.MiniOnly&&opts.Map==SupplyRoomRules.QuangTriMap);
-            previewLabel.text=opts.MiniOnly?"MINIGAME":opts.Map==SupplyRoomRules.QuangTriMap?"MƯA THEO VÒNG":opts.Map==SupplyRoomRules.BachDangMap?"THỦY TRIỀU":$"BẢN ĐỒ   0{opts.Map+1}";
+            archiveCaption.gameObject.SetActive(!opts.MiniOnly&&SupplyRoomRules.IsArchiveMap(opts.Map));
+            archiveSubtitle.text=opts.Map==SupplyRoomRules.CuChiMap?"Không gian trưng bày hư cấu":"Ký ức bên Thạch Hãn  ·  Triển lãm hư cấu";
+            previewLabel.text=opts.MiniOnly?"MINIGAME":opts.Map==SupplyRoomRules.CuChiMap?"ĐÈN LUÂN PHIÊN":opts.Map==SupplyRoomRules.QuangTriMap?"MƯA THEO VÒNG":opts.Map==SupplyRoomRules.BachDangMap?"THỦY TRIỀU":$"BẢN ĐỒ   0{opts.Map+1}";
             mapFieldTitle.text=opts.MiniOnly?"Vòng đầu":"Bản đồ";
             mapOption.text=opts.MiniOnly?SupplyFolkWidgets.Title(SupplyFolkRules.ForRound(1)):BoardNames[opts.Map];
             mapOption.color=opts.MiniOnly?Muted:Paper;

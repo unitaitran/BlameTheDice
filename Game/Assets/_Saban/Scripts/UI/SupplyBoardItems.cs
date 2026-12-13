@@ -35,7 +35,56 @@ namespace Saban.UI
             }
             return string.Join(", ",areas);
         }
-        private bool ArchiveBoard=>session.View.MapId==SupplyRoomRules.QuangTriMap&&!session.View.MiniOnly;
+        private bool ArchiveBoard=>SupplyRoomRules.IsArchiveMap(session.View.MapId)&&!session.View.MiniOnly;
+        private bool MuseumBoard=>session.View.MapId==SupplyRoomRules.CuChiMap&&!session.View.MiniOnly;
+        private static readonly string[] MuseumCards={"Lá mì","Giỏ đan","Đèn dầu"};
+        private static readonly string[] MuseumThemes={"Vườn mì","Nghề thủ công","Đời sống"};
+        private static readonly Color[] MuseumColors={
+            new Color32(153,226,151,255),new Color32(255,199,112,255),new Color32(220,176,250,255)
+        };
+        private readonly TMP_Text[] lampTotals=new TMP_Text[SupplyRoomRules.BoardCapacity];
+        private readonly Image[] lightSymbols=new Image[3],lightBars=new Image[3];
+        private Image lampHeader;
+        private RectTransform lightStrip;
+        private static int ThemeIndex(int bit)=>bit==1?0:bit==2?1:2;
+        private string DeskBenefit(int node){
+            var v=session.View;
+            int theme=SupplyRoomRules.DeskTheme(v.MapId,node);
+            return (theme&v.SpotlightMask)!=0?"Nộp trọn bộ: +1 album và +1 dấu đèn.":"Nộp trọn bộ: +1 album.";
+        }
+        private string SpotlightTip(){
+            int mask=session.View.SpotlightMask;
+            string desks="";
+            for(int i=0;i<3;i++)if((mask&(1<<i))!=0)desks+=(desks.Length==0?"":" và ")+MuseumThemes[i];
+            return "Đang sáng: "+desks+".\nBàn nào cũng nhận đủ bộ. Bàn sáng tặng thêm một dấu đèn.";
+        }
+        private void BuildSpotlight(){
+            lampHeader=UiKit.Icon(rank,GearSprite(35),Mint,160,11,19);
+            lampHeader.gameObject.SetActive(false);
+            Tip(lampHeader.rectTransform,()=>"Dấu đèn · Khi bằng số album, người có nhiều dấu đèn hơn xếp trên.");
+            Tip(albumSymbol.rectTransform,()=>MuseumBoard?"Album · Mỗi bộ ba thẻ nộp được tính một album.":GoalTip());
+            lightStrip=UiKit.Box("Current spotlight",tideBadge,39,0,109,32);
+            for(int i=0;i<3;i++){
+                lightSymbols[i]=UiKit.Icon(lightStrip,GearSprite(32+i),Paper,5+i*36,2,24);
+                lightBars[i]=UiKit.Fill(UiKit.Box("Spotlight mark",lightStrip,7+i*36,27,20,2),null,MuseumColors[i]);
+            }
+            lightStrip.gameObject.SetActive(false);
+        }
+        private void SyncSpotlight(SupplyView v){
+            bool museum=MuseumBoard;
+            lampHeader.gameObject.SetActive(museum);
+            guide.gameObject.SetActive(!museum);
+            lightStrip.gameObject.SetActive(museum);
+            tideLabel.gameObject.SetActive(!museum);
+            if(!museum)return;
+            tideIcon.sprite=GearSprite(35);
+            tideIcon.color=Mint;
+            for(int i=0;i<3;i++){
+                bool on=(v.SpotlightMask&(1<<i))!=0;
+                lightSymbols[i].color=on?MuseumColors[i]:(Color)new Color32(100,120,124,255);
+                lightBars[i].enabled=on;
+            }
+        }
         private static readonly string[] ArchiveNames={"Ảnh","Ký họa","Bưu thiếp"};
         private static readonly Color[] ArchiveColors={
             new Color32(255,205,117,255),new Color32(130,226,232,255),new Color32(224,175,247,255)
@@ -62,7 +111,7 @@ namespace Saban.UI
                 archiveSlots[i].raycastTarget=true;
                 archiveGlyphs[i]=UiKit.Icon(card,GearSprite(28+i),Paper,7,4,30);
                 archiveChecks[i]=UiKit.Icon(card,UiKit.Check,Mint,30,25,13);
-                Tip(card,()=>ArchiveNames[slot]+((OwnPawn().ArchiveKinds&(1<<slot))!=0?
+                Tip(card,()=>(MuseumBoard?MuseumCards[slot]+" · "+MuseumThemes[slot]:ArchiveNames[slot])+((OwnPawn().ArchiveKinds&(1<<slot))!=0?
                     " · Đã sưu tầm.":" · Còn thiếu. Dừng tại quầy có biểu tượng này."));
             }
             archiveShelf.gameObject.SetActive(false);
@@ -71,14 +120,17 @@ namespace Saban.UI
         private void RefreshArchive(SupplyView v,SupplyPawn p,bool mine){
             bool visible=mine&&ArchiveBoard&&v.Phase!=SupplyPhase.Minigame&&v.Phase!=SupplyPhase.Flight;
             archiveShelf.gameObject.SetActive(visible&&MayShowArchive());
+            var palette=MuseumBoard?MuseumColors:ArchiveColors;
             for(int i=0;i<3;i++){
                 bool have=visible&&(p.ArchiveKinds&(1<<i))!=0;
-                archiveSlots[i].color=have?Color.Lerp(Ink,ArchiveColors[i],.17f):(Color)new Color32(39,52,55,255);
-                archiveGlyphs[i].color=have?ArchiveColors[i]:(Color)new Color32(129,148,148,255);
+                archiveGlyphs[i].sprite=GearSprite((MuseumBoard?32:28)+i);
+                archiveSlots[i].color=have?Color.Lerp(Ink,palette[i],.17f):(Color)new Color32(39,52,55,255);
+                archiveGlyphs[i].color=have?palette[i]:(Color)new Color32(129,148,148,255);
                 archiveChecks[i].enabled=have;
             }
         }
         private string WeatherTip(){
+            if(MuseumBoard)return SpotlightTip();
             if(!ArchiveBoard)return TideTip();
             int current=session.View.Round;
             string conditions=SupplyRoomRules.RainRound(current)?
@@ -87,7 +139,13 @@ namespace Saban.UI
         }
         private string ArchiveDescription(int i){
             string place=PlaceAt(i);
-            int archive=SupplyRoomRules.ArchiveAt(i);
+            int archive=SupplyRoomRules.ArchiveAt(session.View.MapId,i);
+            if(MuseumBoard){
+                if(archive!=0)return place+" · "+MuseumCards[ThemeIndex(archive)]+". Dừng đúng ô để nhận thẻ còn thiếu.";
+                int desk=SupplyRoomRules.DeskTheme(session.View.MapId,i);
+                if(desk!=0)return "Bàn "+MuseumThemes[ThemeIndex(desk)]+" · "+DeskBenefit(i);
+                return place+" · Đường đi.";
+            }
             string path=(i==12||i==34)?(SupplyRoomRules.RainRound(session.View.Round)?"\nMưa: lối tắt đóng.":"\nLối tắt mở."):"";
             if(archive!=0)return place+" · "+ArchiveLabel(archive)+(path==""?". Dừng đúng ô để nhận thẻ còn thiếu.":path);
             if(session.View.Tile(i)==SupplyTile.Delivery)return place+" · Nộp đủ ba thẻ để trưng bày một album."+path;
@@ -125,6 +183,7 @@ namespace Saban.UI
         {
             var v=session.View;
             if(v.MiniOnly)return "Cộng điểm sau mỗi minigame.";
+            if(MuseumBoard)return "Gom lá mì, giỏ đan và đèn dầu. Nộp trọn bộ ở bất kỳ bàn nào.\nSo số album, rồi dấu đèn, rồi số thẻ còn lại.";
             if(ArchiveBoard)return "Dừng ở quầy để lấy ảnh, ký họa và bưu thiếp. Nộp đủ bộ tại bàn trưng bày.\nNhiều album nhất thắng. Nếu hòa, so số thẻ còn lại.";
             if(!RiverBoard)return $"Đã giao {v.Delivered}/{v.Goal} bao gạo.";
             return "Cùng đưa 3 loại hàng đến chợ. Mỗi loại chỉ tính một lần.\n"+
@@ -155,7 +214,8 @@ namespace Saban.UI
             bool archive=ArchiveBoard&&v.Phase!=SupplyPhase.Minigame;
             albumSymbol.gameObject.SetActive(ArchiveBoard);
             tideBadge.gameObject.SetActive((show||archive)&&v.Phase!=SupplyPhase.Finished);
-            if(archive){
+            SyncSpotlight(v);
+            if(archive&&!MuseumBoard){
                 bool rain=SupplyRoomRules.RainRound(v.Round);
                 tideLabel.text=rain?"Trời mưa":"Trời khô";
                 tideIcon.sprite=GearSprite(rain?27:26);
@@ -186,6 +246,7 @@ namespace Saban.UI
         private void BuildItemsUI(RectTransform dock){
             BuildRiverHud();
             BuildArchiveShelf();
+            BuildSpotlight();
             inventory=Panel(boardLayer,"Private inventory",687,827,226,47,new Color32(20,31,24,231));
             inventoryGroup=inventory.gameObject.AddComponent<CanvasGroup>();
             for(int i=0;i<5;i++){
@@ -377,7 +438,7 @@ namespace Saban.UI
         }
 
         private readonly List<(RectTransform rect,Func<string> text)> hoverTips=new();
-        private readonly Sprite[] gearSprites=new Sprite[32];
+        private readonly Sprite[] gearSprites=new Sprite[36];
         private RectTransform tooltip;
         private Vector2? proofPointer;
         private TMP_Text tooltipText;
@@ -512,6 +573,40 @@ namespace Saban.UI
                     Quad(-.79f,-.54f,1.58f,1.08f);Line(.03f,-.34f,.03f,.34f);
                     Quad(.30f,.06f,.27f,.27f);Line(-.56f,.20f,-.22f,.20f);
                     Line(-.56f,-.09f,-.28f,-.09f);Line(.24f,-.28f,.59f,-.28f);break;
+                case 32: // Cassava leaf, five narrow lobes
+                    Line(0,-.73f,0,.72f,.07f);
+                    for(int dir=-1;dir<=1;dir+=2){
+                        Line(0,-.16f,.51f*dir,.56f,.078f);
+                        Line(0,-.16f,.78f*dir,.07f,.078f);
+                        Line(0,-.16f,.48f*dir,-.48f,.07f);
+                        Line(0,.28f,.08f*dir,.13f,.072f);
+                        Line(.22f*dir,.12f,.36f*dir,.22f,.09f);
+                    }
+                    break;
+                case 33: // Woven basket
+                    Line(-.75f,.14f,.75f,.14f,.085f);Line(-.52f,-.59f,.52f,-.59f);
+                    Line(-.75f,.14f,-.52f,-.59f);Line(.75f,.14f,.52f,-.59f);
+                    Line(-.54f,.14f,-.37f,.52f);Line(-.37f,.52f,0,.70f);
+                    Line(0,.70f,.37f,.52f);Line(.37f,.52f,.54f,.14f);
+                    Line(-.6f,-.22f,.6f,-.22f,.055f);Line(-.24f,.08f,-.17f,-.56f,.05f);
+                    Line(.24f,.08f,.17f,-.56f,.05f);break;
+                case 34: // Oil lamp
+                    Line(-.50f,-.68f,.50f,-.68f,.09f);
+                    Line(-.43f,-.64f,-.28f,-.34f);Line(.43f,-.64f,.28f,-.34f);
+                    Line(-.51f,-.33f,.51f,-.33f);Line(-.32f,.66f,.32f,.66f);
+                    for(int dir=-1;dir<=1;dir+=2){
+                        Line(.24f*dir,.64f,.31f*dir,.27f);
+                        Line(.31f*dir,.27f,.45f*dir,-.02f);Line(.45f*dir,-.02f,.31f*dir,-.33f);
+                    }
+                    Line(-.04f,-.11f,.04f,.15f,.105f);break;
+                case 35: // Four-point light mark, distinct from the oil-lamp card
+                    for(int q=0;q<4;q++){
+                        float a=q*.5f*Mathf.PI,b=a+Mathf.PI*.25f;
+                        float cx=Mathf.Cos(a)*.81f,cy=Mathf.Sin(a)*.81f;
+                        Line(cx,cy,Mathf.Cos(b)*.29f,Mathf.Sin(b)*.29f,.086f);
+                        Line(cx,cy,Mathf.Sin(b)*.29f,-Mathf.Cos(b)*.29f,.086f);
+                    }
+                    Ring(0,0,.055f,.08f);break;
                 case 31: // Open album
                     for(int sign=-1;sign<=1;sign+=2){
                         Line(0,-.62f,.39f*sign,-.48f);Line(.39f*sign,-.48f,.77f*sign,-.48f);

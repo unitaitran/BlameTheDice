@@ -25,7 +25,7 @@ namespace Saban.UI
         private static readonly Vector2[] EstuaryCells=BuildSquares(SupplyRoomRules.BachDangMap);
         private readonly System.Collections.Generic.Dictionary<(int,int),Vector2[]> tideRoutes=new();
         private readonly GameObject[] boardSpaces=new GameObject[SupplyRoomRules.MapCount];
-        private readonly GameObject[] boardRoads=new GameObject[3];
+        private readonly GameObject[] boardRoads=new GameObject[4];
         private ValleyArt valleyTerrain,estuaryTerrain;
         private bool valleySupported;
         private bool Estuary=>visualMap==SupplyRoomRules.BachDangMap;
@@ -33,6 +33,11 @@ namespace Saban.UI
         internal int MarkedCount{get;private set;}
         private Vector2[] BoardRoute(int a,int b)
         {
+            if(Museum){
+                if(!museumPaths.TryGetValue((a,b),out var route))
+                    museumPaths.Add((a,b),route=ValleyArt.MuseumCourse(MuseumCells,a,b));
+                return route;
+            }
             if(Gallery){
                 if(!gardenPaths.TryGetValue((a,b),out var walk))
                     gardenPaths.Add((a,b),walk=ValleyArt.GalleryCourse(GalleryCells,a,b));
@@ -44,7 +49,7 @@ namespace Saban.UI
             tideRoutes.Add((a,b),path);
             return path;
         }
-        private Vector3 BoardCenter=>Gallery?new Vector3(0,1.8f,-7):Estuary?new Vector3(0,.75f,-3):new Vector3(28,1,23);
+        private Vector3 BoardCenter=>Museum?new Vector3(0,0,-5):Gallery?new Vector3(0,1.8f,-7):Estuary?new Vector3(0,.75f,-3):new Vector3(28,1,23);
         internal void ProofBoardView(int node,int round)
         {
             // A frozen camera only. The match state still controls both crossings.
@@ -65,7 +70,8 @@ namespace Saban.UI
                 if(roadArt!=null)roadArt.SetActive(false);
                 if(spaceArt!=null)spaceArt.SetActive(false);
                 visualMap=map;
-                Squares=Gallery?GalleryCells:Estuary?EstuaryCells:ValleyCells;
+                Squares=Museum?MuseumCells:Gallery?GalleryCells:Estuary?EstuaryCells:ValleyCells;
+                EnsureMuseum();
                 if(Gallery&&galleryTerrain==null){
                     var links=new int[Squares.Length][];
                     var grades=new float[Squares.Length];
@@ -82,16 +88,18 @@ namespace Saban.UI
                     estuaryTerrain=ValleyArt.PaintEstuary(transform,Resources.Load<Shader>("SabanEstuary"),
                         Squares,links,BoardRoute);
                 }
-                valleyTerrain.gameObject.SetActive(!Estuary&&!Gallery);
+                valleyTerrain.gameObject.SetActive(!Estuary&&!Gallery&&!Museum);
                 if(estuaryTerrain!=null)estuaryTerrain.gameObject.SetActive(Estuary);
-                terrain=Gallery?galleryTerrain:Estuary?estuaryTerrain:valleyTerrain;
-                Grounded=Gallery||Estuary||valleySupported;
-                colorGrade.saturation.Override(Gallery?2:Estuary?-3f:-12f);
+                terrain=Museum?museumTerrain:Gallery?galleryTerrain:Estuary?estuaryTerrain:valleyTerrain;
+                Grounded=Museum||Gallery||Estuary||valleySupported;
+                colorGrade.saturation.Override(Museum?-1:Gallery?2:Estuary?-3f:-12f);
                 BuildRoads();
                 RebuildSpaces(map);
                 focus=BoardCenter;
                 panSeat=-1;Exploring=false;overviewUntil=-1;
             }
+            if(Museum) museumTerrain.SetMuseumLamps(state!=null&&state.MapId==map&&state.SpotlightMask>0?
+                state.SpotlightMask:SupplyRoomRules.SpotlightForRound(round),PlayerInputGate.ReduceMotion);
             if(Gallery)galleryTerrain.SetGalleryRain(SupplyRoomRules.RainRound(round),PlayerInputGate.ReduceMotion);
             if(Estuary)estuaryTerrain.SetEstuaryTide(SupplyRoomRules.TideHigh(round));
         }
@@ -243,11 +251,12 @@ namespace Saban.UI
         private readonly int[] skins={-1,-1,-1,-1,-1,-1};
         private Color[] playerPalette;
         private SupplyTile Tile(int i)=>SupplyRoomRules.Tile(visualMap,i);
-        private float TileScale(int i)=>Gallery?(Tile(i)==SupplyTile.Trail?.55f:Tile(i)==SupplyTile.Depot?.79f:.90f):i==SupplyMap.HomeNode?1.15f:Tile(i) switch {
+        private float TileScale(int i)=>Museum?(Tile(i)==SupplyTile.Trail?.55f:Tile(i)==SupplyTile.Delivery?.83f:
+            Mathf.Abs(Squares[i].y)<10?.65f:.72f):Gallery?(Tile(i)==SupplyTile.Trail?.55f:Tile(i)==SupplyTile.Depot?.79f:.90f):i==SupplyMap.HomeNode?1.15f:Tile(i) switch {
             SupplyTile.Depot=>1.08f,SupplyTile.Delivery=>1.04f,SupplyTile.Tools=>1.03f,
             SupplyTile.Hazard=>.82f,SupplyTile.Mud=>.67f,SupplyTile.Rest=>.56f,_=>.55f
         };
-        private float TileLift(int i)=>Gallery?(Tile(i)==SupplyTile.Trail?.020f:.060f):i==SupplyMap.HomeNode?.30f:Tile(i) switch {
+        private float TileLift(int i)=>Museum?(Tile(i)==SupplyTile.Trail?.020f:Tile(i)==SupplyTile.Delivery?.16f:.04f):Gallery?(Tile(i)==SupplyTile.Trail?.020f:.060f):i==SupplyMap.HomeNode?.30f:Tile(i) switch {
             SupplyTile.Trail=>.020f,SupplyTile.Rest=>.14f,SupplyTile.Mud=>.18f,SupplyTile.Hazard=>.265f,_=>.30f
         };
         internal int TileUnder(Vector2 screen){
@@ -415,7 +424,7 @@ namespace Saban.UI
             float across=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.40f,2.43f,Mathf.Abs(p.x-28)));
             return (Mathf.Abs(p.y-18)<1.38f||Mathf.Abs(p.y+11)<1.38f) ? across*.17f:0;
         }
-        private Vector3 World(Vector2 p,float y)=>new(p.x,y+(Gallery?terrain.GalleryRoadY(p):Estuary?terrain.TideRoadY(p):Deck(p)+(terrain!=null?terrain.SupplyGroundY(p):0)),p.y);
+        private Vector3 World(Vector2 p,float y)=>new(p.x,y+(Museum?terrain.MuseumRoadY(p):Gallery?terrain.GalleryRoadY(p):Estuary?terrain.TideRoadY(p):Deck(p)+(terrain!=null?terrain.SupplyGroundY(p):0)),p.y);
         internal Vector3 Marker(int i)=>World(Squares[i],.61f);
         internal bool Grounded {get;private set;}
 
@@ -482,7 +491,7 @@ namespace Saban.UI
 
         private void BuildRoads()
         {
-            int style=Gallery?2:Estuary?1:0;
+            int style=Museum?3:Gallery?2:Estuary?1:0;
             var tiles=boardRoads[style]!=null?null:new MeshBuilder();
             for(int i=0;i<Squares.Length;i++)
             {
@@ -556,13 +565,13 @@ namespace Saban.UI
             int inlays=0,specials=0;float maxDelta=0f;
             for(int i=0;i<Squares.Length;i++){
                 var p=World(Squares[i],0);
-                bool home=!Gallery&&i==SupplyMap.HomeNode;
+                bool home=!Museum&&!Gallery&&i==SupplyMap.HomeNode;
                 float scale=TileScale(i),lift=TileLift(i),vertical=lift/.30f;
-                maxDelta=Mathf.Max(maxDelta,Gallery?terrain.GalleryDelta(Squares[i],1.37f*scale):terrain.SupplyFootprintDelta(Squares[i],1.37f*scale));
+                maxDelta=Mathf.Max(maxDelta,Museum?terrain.MuseumDelta(Squares[i],1.37f*scale):Gallery?terrain.GalleryDelta(Squares[i],1.37f*scale):terrain.SupplyFootprintDelta(Squares[i],1.37f*scale));
                 if(!home&&Tile(i)==SupplyTile.Trail){
                     if(tiles!=null){
                         bool start=false;
-                        if(Gallery)for(int s=0;s<SupplyRoomRules.BoardCapacity;s++)start|=SupplyRoomRules.StartNode(map,s)==i;
+                        if(Gallery||Museum)for(int s=0;s<SupplyRoomRules.BoardCapacity;s++)start|=SupplyRoomRules.StartNode(map,s)==i;
                         if(start){
                             var mark=World(Squares[i],.016f);
                             tiles.Cylinder(new Color32(31,83,81,255),mark,.75f,.011f,16);
@@ -579,6 +588,7 @@ namespace Saban.UI
                 }
                 specials++;
                 if(tiles==null)continue;
+                if(Museum){MuseumSpace(tiles,i,p);continue;}
                 var color=Tile(i) switch {
                     SupplyTile.Depot=>new Color32(161,103,57,255),SupplyTile.Delivery=>new Color32(195,136,57,255),
                     SupplyTile.Tools=>new Color32(31,103,104,255),SupplyTile.Mud=>new Color32(112,73,54,255),
@@ -735,8 +745,8 @@ namespace Saban.UI
             var forward=view.transform.forward;forward.y=0;forward.Normalize();
             var right=view.transform.right;right.y=0;right.Normalize();
             Vector3 motion=Vector3.ClampMagnitude(forward*input.y+right*input.x,1f)*dt*17.5f;
-            pan.x=Mathf.Clamp(pan.x+motion.x,Gallery?-56:Estuary?-46f:-26f,Gallery?57:Estuary?46f:89f);
-            pan.y=Mathf.Clamp(pan.y+motion.z,Gallery?-47:Estuary?-47f:-21f,Gallery?47:Estuary?47f:76f);
+            pan.x=Mathf.Clamp(pan.x+motion.x,Museum?-58:Gallery?-56:Estuary?-46f:-26f,Museum?58:Gallery?57:Estuary?46f:89f);
+            pan.y=Mathf.Clamp(pan.y+motion.z,Museum?-43:Gallery?-47:Estuary?-47f:-21f,Museum?43:Gallery?47:Estuary?47f:76f);
             aim=World(pan,0);
         }
 
@@ -840,6 +850,7 @@ namespace Saban.UI
         private float galleryForkRadius;
         private Vector3 FrameGalleryFork(int origin,int[] exits)
         {
+            if(Museum)return FrameMuseumFork(origin,exits);
             // Project the arcs into camera space, not just the chord endpoints.
             // Account for the centered 1600x900 input stage on taller and wider screens.
             Quaternion rotation=Quaternion.LookRotation(-CloseOffset);
@@ -864,9 +875,9 @@ namespace Saban.UI
 
         private void CameraAt(Vector3 center,bool overview,float alpha)
         {
-            Vector3 offset=overview?(Gallery?new Vector3(-5,93,-80):Estuary?new Vector3(-7,102,-95):new Vector3(-7,82,-91)):CloseOffset;
-            if(!overview&&state?.Phase==SupplyPhase.Fork)
-                offset=Gallery&&proofFocus< -1?offset.normalized*galleryForkRadius:offset*(Gallery?1.44f:1.23f);
+            Vector3 offset=overview?(Museum?new Vector3(-5,89,-76):Gallery?new Vector3(-5,93,-80):Estuary?new Vector3(-7,102,-95):new Vector3(-7,82,-91)):CloseOffset;
+            if(!overview&&(state?.Phase==SupplyPhase.Fork||MuseumCrossing))
+                offset=(Gallery||Museum)&&proofFocus< -1?offset.normalized*galleryForkRadius:offset*(Gallery?1.44f:1.23f);
             view.transform.position=Vector3.Lerp(view.transform.position,center+offset,alpha);
             view.transform.rotation=Quaternion.Slerp(view.transform.rotation,Quaternion.LookRotation(-offset),alpha);
         }
@@ -903,6 +914,8 @@ namespace Saban.UI
             }
             bool live=state.Phase!=SupplyPhase.Lobby&&!state.MiniOnly&&state.Players.Length>0;
             UpdatePawnMotion(dt);
+            museumBranch=-1;
+            if(Museum)museumTerrain.AnimateMuseumLamps();
             DrawGear();DrawInteractionEffects();
             bool air=DrawNewEffects();
             bool wide=!live||Time.unscaledTime<overviewUntil||state.Phase==SupplyPhase.Finished||state.Phase==SupplyPhase.Flight;
@@ -916,10 +929,11 @@ namespace Saban.UI
                 if(!wide)
                 {
                     aim=pawn.position+new Vector3(-.50f,.12f,.95f);
+                    if(Museum)MuseumTrack(state.Active,ref aim);
                     if(state.Phase==SupplyPhase.Fork)
                     {
                         var exits=SupplyRoomRules.Next(visualMap,nodes[state.Active],state.Round);
-                        if(Gallery&&proofFocus< -1)aim=FrameGalleryFork(nodes[state.Active],exits);
+                        if((Museum||Gallery)&&proofFocus< -1)aim=FrameGalleryFork(nodes[state.Active],exits);
                         else foreach(int j in exits){
                             var delta=Squares[j]-Squares[nodes[state.Active]];
                             aim+=new Vector3(delta.x,0,delta.y)*.24f;
@@ -936,6 +950,11 @@ namespace Saban.UI
                 WideView=wide=proofFocus<0;
                 aim=wide?BoardCenter:World(Squares[proofFocus],.35f);
                 focus=aim;CameraAt(focus,wide,1);return;
+            }
+            if(Museum){
+                focus=aim;
+                CameraAt(focus,wide,1-Mathf.Exp(-dt*(wide?6.6f:9.6f)));
+                return;
             }
             focus=Vector3.Lerp(focus,aim,1-Mathf.Exp(-dt*5f));
             CameraAt(focus,wide,1-Mathf.Exp(-dt*5f));
