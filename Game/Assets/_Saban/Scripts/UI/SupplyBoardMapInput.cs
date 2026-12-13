@@ -27,7 +27,7 @@ namespace Saban.UI
             if(trace.Length==0)return "";
             int last=trace[trace.Length-1];
             string option=nextChoice?$"Tới ngã rẽ sau {trace.Length} bước":$"Dừng: {TileDescription(last)}";
-            return $"Qua {Places[node]}\n{option}"+tail;
+            return $"{SupplyGeometry.District(node)} · {Places[node]}\n{option}"+tail;
         }
 
         private InputAction boardSpace;
@@ -163,7 +163,7 @@ namespace Saban.UI
                 (flightPanel.gameObject.activeSelf&&RectTransformUtility.RectangleContainsScreenPoint(flightPanel,pointer,eventCamera));
         }
         private void DirectInput(Camera camera){
-            if(!play.gameObject.activeSelf||!MayShowGear()||session.ShowingRoll){
+            if(!play.gameObject.activeSelf||!MayShowGear()||session.ShowingRoll||session.View.Phase==SupplyPhase.Minigame){
                 hoverPawn=hoverCell=hoverBranch=-1;
                 boardWorld.ShowMapHover(-1,-1);boardWorld.ShowForkPreview(-1);
                 return;
@@ -186,23 +186,33 @@ namespace Saban.UI
             ShapePointer(v,pointer,tile,open);
             if(open&&mouse.leftButton.wasPressedThisFrame&&!gearCommitting)ClickMap(v,pointer,tile);
         }
+        private bool? proofRouteInspect;
+        private bool RouteInspectHeld=>proofRouteInspect??(Keyboard.current?.shiftKey.isPressed==true);
+
+        private bool IsForkTipControl(RectTransform rect){
+            if(session.View.Phase!=SupplyPhase.Fork)return false;
+            if(rect==left.Rect||rect==right.Rect)return true;
+            foreach(int next in SupplyMap.Next[session.View.Players[session.View.Active].Node])
+                if(rect==mapActions[next].Rect)return true;
+            return false;
+        }
+        private int ForkBranchUnderPointer(SupplyView v,Vector2 pointer,int tile,Camera eventCamera){
+            var exits=SupplyMap.Next[v.Players[v.Active].Node];
+            for(int j=0;j<exits.Length;j++){
+                var pin=mapActions[exits[j]];
+                var shortcut=j==0?left:right;
+                if((pin.Root.activeInHierarchy&&pin.Rect.localScale.x>0&&RectTransformUtility.RectangleContainsScreenPoint(pin.Rect,pointer,eventCamera))||
+                    (j<2&&shortcut.Root.activeInHierarchy&&RectTransformUtility.RectangleContainsScreenPoint(shortcut.Rect,pointer,eventCamera)))
+                    return exits[j];
+            }
+            return tile>=0&&System.Array.IndexOf(exits,tile)>=0?tile:-1;
+        }
         private void ShapePointer(SupplyView v,Vector2 pointer,int tile,bool open){
             hoverPawn=aimMask!=0&&open?boardWorld.PawnUnder(pointer,aimMask):-1;
             hoverCell=v.Phase==SupplyPhase.Flight?tile:-1;
-            var p=v.Players[v.Active];hoverBranch=-1;
-            if(v.Phase==SupplyPhase.Fork){
-                var exits=SupplyMap.Next[p.Node];
-                if(tile>=0&&System.Array.IndexOf(exits,tile)>=0)hoverBranch=tile;
-                Camera canvasCamera=canvas.renderMode==RenderMode.ScreenSpaceOverlay?null:Camera.main;
-                for(int j=0;j<exits.Length;j++){
-                    var pin=mapActions[exits[j]];
-                    var shortcut=j==0?left:right;
-                    if((pin.Root.activeInHierarchy&&pin.Rect.localScale.x>0&&RectTransformUtility.RectangleContainsScreenPoint(pin.Rect,pointer,canvasCamera))||
-                        (shortcut.Root.activeInHierarchy&&RectTransformUtility.RectangleContainsScreenPoint(shortcut.Rect,pointer,canvasCamera)))
-                        hoverBranch=exits[j];
-                }
-            }
-            boardWorld.ShowForkPreview(hoverBranch);
+            Camera canvasCamera=canvas.renderMode==RenderMode.ScreenSpaceOverlay?null:Camera.main;
+            hoverBranch=v.Phase==SupplyPhase.Fork?ForkBranchUnderPointer(v,pointer,tile,canvasCamera):-1;
+            boardWorld.ShowForkPreview(RouteInspectHeld?hoverBranch:-1);
             int candidate=targetSeat>=0?targetSeat:hoverPawn;
             if(aimMask!=0)boardWorld.ShowItemTargets(aimMask,candidate,candidate>=0?session.PullSpot(candidate):-1);
             int pointed=hoverCell>=0?hoverCell:hoverBranch>=0?hoverBranch:open&&aimMask==0&&v.Phase!=SupplyPhase.Minigame?tile:-1;

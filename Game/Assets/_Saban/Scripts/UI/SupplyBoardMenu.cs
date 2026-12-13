@@ -12,7 +12,24 @@ namespace Saban.UI
     {
         private RectTransform homePage,connectPage,roomPage;
         private TMP_Text connectTitle,roomTitle,roomAddress,mapOption,roundOption,modeOption,avatarName,roomHint,homeNotice;
-        private readonly TMP_Text[] roomNames=new TMP_Text[6],roomLooks=new TMP_Text[6],roomReady=new TMP_Text[6];
+        // Shared camera; each seat owns only its latest costume, tinted as it will be in play.
+        private sealed class LobbySeatCard
+        {
+            public TMP_Text Name, Role, Costume, State;
+            public GameObject Content, Empty, Controls;
+            public UiKit.Action Add;
+            public Image Rim, Check, StateBar;
+            public RawImage Portrait;
+            public Texture2D Pixels;
+            public int Skin = -1, RenderedSkin = -1;
+        }
+        private readonly LobbySeatCard[] lobbyCards = new LobbySeatCard[6];
+        private readonly RenderTexture[] boardPostcards = new RenderTexture[SupplyRoomRules.MapCount];
+        private RawImage lobbyBackdrop, boardPostcard;
+        private TMP_Text seatSummary, seatLabel, previewLabel;
+        private Texture2D lobbyGlow;
+        private bool drawingLobby;
+        private const int PortraitSize = 384;
         private readonly UiKit.Action[] hostSettings=new UiKit.Action[6];
         private UiKit.Action readyButton;
         private bool practiceLobby,connectVisible,creating;
@@ -20,10 +37,8 @@ namespace Saban.UI
         private int practiceLook;
         private Camera coverCamera;
         private RenderTexture coverTexture,heroFrame;
-        private RawImage heroImage,portraitImage;
+        private RawImage heroImage;
         private Texture2D portraitPixels;
-        private Transform coverModel;
-        private int previewSkin=-1;
         private const int CoverLayer=29;
         private const string NamePref="Saban.Supply.profile";
         private static readonly string[] BoardNames={"Mường Thanh","Nậm Rốm"};
@@ -72,68 +87,142 @@ namespace Saban.UI
             Button(entry,"Quay lại",29,484,446,34,()=>{if(session.Online)session.Leave();connectVisible=false;Refresh();},false,15);
             connectPage.gameObject.SetActive(false);
 
-            roomPage=UiKit.Box("Room lobby",menu,0,0,Width,Height);
-            UiKit.Fill(roomPage,null,new Color32(17,26,27,255));
-            Text(roomPage,"BLAME THE DICE!  /  SẢNH",16,Gold,94,48,700,38,true);
-            roomTitle=Text(roomPage,"",44,Paper,92,87,838,65,true);
-            roomAddress=Text(roomPage,"",16,Muted,930,87,574,55,true,TextAlignmentOptions.MidlineRight);
-            var party=Panel(roomPage,"Room roster",92,176,448,504,new Color32(28,43,40,255));
-            Text(party,"NGƯỜI CHƠI",18,Gold,23,17,374,46,true);
-            for(int i=0;i<6;i++){
-                var row=Panel(party,"Seat "+(i+1),20,70+i*63,408,53,new Color32(41,58,49,255));
-                UiKit.Fill(UiKit.Box("Player color",row,13,20,11,11),UiKit.Circle,Teams[i]);
-                roomNames[i]=Text(row,"",16,Paper,37,4,182,26,true);
-                roomNames[i].textWrappingMode=TextWrappingModes.NoWrap;roomNames[i].overflowMode=TextOverflowModes.Ellipsis;
-                roomLooks[i]=Text(row,"",13,Muted,37,27,182,22);
-                roomReady[i]=Text(row,"",14,Gold,222,4,174,44,true,TextAlignmentOptions.MidlineRight);
-            }
-            var look=Panel(roomPage,"Porter preview",560,176,398,504,new Color32(30,45,42,255));
-            Text(look,"NHÂN VẬT",18,Gold,20,17,353,46,true);
-            var portrait=UiKit.Box("Preview image",look,20,68,358,331).gameObject.AddComponent<RawImage>();
-            portrait.raycastTarget=false;portraitImage=portrait;
-            if(SystemInfo.graphicsDeviceType!=GraphicsDeviceType.Null){
-                coverTexture=new RenderTexture(480,444,24,RenderTextureFormat.ARGB32){name="Porter portrait"};
-                portrait.texture=coverTexture;
-                var c=new GameObject("Portrait camera");c.transform.SetParent(transform);
-                coverCamera=c.AddComponent<Camera>();coverCamera.targetTexture=coverTexture;
-                coverCamera.cullingMask=1<<CoverLayer;
-                coverCamera.orthographic=true;coverCamera.orthographicSize=1.47f;
-                coverCamera.depth=-100;coverCamera.allowHDR=false;
-                coverCamera.clearFlags=CameraClearFlags.SolidColor;
-                coverCamera.backgroundColor=new Color32(36,56,48,255);
-                coverCamera.nearClipPlane=.1f;coverCamera.farClipPlane=10;
-                coverCamera.fieldOfView=29;
-                coverCamera.transform.SetPositionAndRotation(new Vector3(-129.90f,1.31f,5.2f),Quaternion.LookRotation(new Vector3(-.10f,-.22f,-5.2f)));
-                if(Camera.main!=null)Camera.main.cullingMask&=~(1<<CoverLayer);
-                coverCamera.enabled=false;
-            }
-            Button(look,"‹",20,419,54,48,()=>ChooseLook(-1),false,22);
-            avatarName=Text(look,"",20,Paper,81,418,236,50,true,TextAlignmentOptions.Center);
-            Button(look,"›",324,419,54,48,()=>ChooseLook(1),false,22);
-
-            var config=Panel(roomPage,"Match settings",978,176,526,504,new Color32(28,43,40,255));
-            Text(config,"THIẾT LẬP TRẬN",18,Gold,22,17,480,46,true);
-            mapOption=RoomRule(config,"Bản đồ",69,0,delta=>ChangeRules(0,delta));
-            roundOption=RoomRule(config,"Số vòng",188,2,delta=>ChangeRules(1,delta));
-            modeOption=RoomRule(config,"Chế độ",307,4,delta=>ChangeRules(2,delta));
-            counter=Text(config,"",15,Paper,23,425,370,34,true);
-            seatsMinus=Button(config,"−",390,425,45,35,()=>SetSeats(-1),false,17);
-            seatsPlus=Button(config,"+",459,425,45,35,()=>SetSeats(1),false,17);
-            leave=Button(roomPage,"Quay lại",93,726,176,54,LeaveLobby,false,18);
-            readyButton=Button(roomPage,"Sẵn sàng",1304,726,200,54,ToggleLobbyReady,true,19);
-            start=Button(roomPage,"Bắt đầu",1304,726,200,54,StartLobby,true,19);
-            roomHint=Text(roomPage,"",15,Muted,300,732,967,44,true,TextAlignmentOptions.MidlineRight);
-            roomPage.gameObject.SetActive(false);
+            BuildLobbyCards();
         }
+
         private UiKit.Action connectSubmit,seatsMinus,seatsPlus;
         private GameObject connectAddressLabel;
 
-        private TMP_Text RoomRule(Transform parent,string title,int y,int index,UnityEngine.Events.UnityAction<int> click){
-            Text(parent,title,16,Muted,22,y,483,31,true);
-            hostSettings[index]=Button(parent,"‹",22,y+36,53,49,()=>click(-1),false,22);
-            hostSettings[index+1]=Button(parent,"›",451,y+36,53,49,()=>click(1),false,22);
-            var field=Panel(parent,title,86,y+36,354,49,new Color32(37,57,50,255));
-            return Text(field,"",20,Paper,4,0,346,49,true,TextAlignmentOptions.Center);
+        private void BuildLobbyCards()
+        {
+            roomPage=UiKit.Box("Room lobby",menu,0,0,Width,Height);
+            UiKit.Fill(roomPage,null,new Color32(11,23,27,255));
+            lobbyBackdrop=LobbyPicture(roomPage,"Valley backdrop",0,0,Width,Height);
+            lobbyBackdrop.color=new Color32(117,152,139,85);
+            UiKit.Fill(UiKit.Box("Title accent",roomPage,56,37,37,4),null,Gold);
+            Text(roomPage,"BLAME THE DICE!",16,Gold,105,22,320,32,true);
+            roomTitle=Text(roomPage,"",37,Paper,53,51,635,55,true);
+            roomAddress=Text(roomPage,"",17,Muted,594,56,711,51,true,TextAlignmentOptions.MidlineRight);
+            var count=Panel(roomPage,"Room count",1342,57,202,47,new Color32(28,49,47,238));
+            UiKit.Icon(count,UiKit.People,Gold,17,8,30);
+            seatSummary=Text(count,"",18,Paper,54,0,135,47,true,TextAlignmentOptions.Center);
+
+            // A single reusable soft spot puts the actual in-game figures in their seat colour.
+            lobbyGlow=new Texture2D(96,96,TextureFormat.RGBA32,false){wrapMode=TextureWrapMode.Clamp};
+            for(int y=0;y<96;y++)
+            for(int x=0;x<96;x++){
+                float radius=new Vector2(x-47.5f,y-47.5f).magnitude/47.5f;
+                lobbyGlow.SetPixel(x,y,new Color(1,1,1,1-Mathf.SmoothStep(0,1,radius)));
+            }
+            lobbyGlow.Apply(false,true);
+            for(int i=0;i<lobbyCards.Length;i++)lobbyCards[i]=BuildSeatCard(i);
+            if(SystemInfo.graphicsDeviceType!=GraphicsDeviceType.Null){
+                coverTexture=new RenderTexture(PortraitSize,PortraitSize,24,RenderTextureFormat.ARGB32){name="Porter portrait"};
+                var c=new GameObject("Portrait camera");c.transform.SetParent(transform);
+                coverCamera=c.AddComponent<Camera>();coverCamera.targetTexture=coverTexture;
+                coverCamera.cullingMask=1<<CoverLayer;
+                coverCamera.orthographic=true;coverCamera.orthographicSize=1.39f;
+                coverCamera.depth=-100;coverCamera.allowHDR=false;
+                coverCamera.clearFlags=CameraClearFlags.SolidColor;
+                coverCamera.backgroundColor=Color.clear;
+                coverCamera.nearClipPlane=.1f;coverCamera.farClipPlane=10;
+                coverCamera.transform.SetPositionAndRotation(new Vector3(-129.90f,1.60f,5.2f),Quaternion.LookRotation(new Vector3(-.10f,-.26f,-5.2f)));
+                if(Camera.main!=null)Camera.main.cullingMask&=~(1<<CoverLayer);
+                coverCamera.enabled=false;
+            }
+
+            var config=Panel(roomPage,"Match settings",1074,126,470,654,new Color32(23,42,42,251));
+            Text(config,"THIẾT LẬP TRẬN",18,Gold,24,8,425,49,true);
+            var crop=UiKit.Box("Scenic crop",config,22,62,426,212);
+            UiKit.Fill(crop,UiKit.RoundedSmall,Color.white);
+            crop.gameObject.AddComponent<Mask>().showMaskGraphic=false;
+            boardPostcard=LobbyPicture(crop,"Board detail",0,0,426,212);
+            var badge=Panel(crop,"Map index",12,12,147,32,new Color32(13,28,29,220));
+            previewLabel=Text(badge,"",14,Paper,3,0,141,32,true,TextAlignmentOptions.Center);
+            mapOption=RoomRule(config,"Bản đồ",284,0,delta=>ChangeRules(0,delta));
+            modeOption=RoomRule(config,"Chế độ",374,4,delta=>ChangeRules(2,delta));
+            roundOption=RoomRule(config,"Số vòng",464,2,delta=>ChangeRules(1,delta));
+            seatLabel=Text(config,"",16,Muted,23,554,384,28,true);
+            var field=Panel(config,"Room size",22,584,426,50,new Color32(34,57,54,255));
+            counter=Text(field,"",20,Paper,56,0,314,50,true,TextAlignmentOptions.Center);
+            seatsMinus=Button(field,"−",3,3,47,44,()=>SetSeats(-1),false,20);
+            seatsPlus=Button(field,"+",376,3,47,44,()=>SetSeats(1),false,20);
+            leave=Button(roomPage,"Quay lại",56,803,181,58,LeaveLobby,false,18);
+            readyButton=Button(roomPage,"Sẵn sàng",1074,803,470,58,ToggleLobbyReady,true,22);
+            start=Button(roomPage,"Bắt đầu",1074,803,470,58,StartLobby,true,22);
+            roomHint=Text(roomPage,"",17,Paper,250,803,796,58,true,TextAlignmentOptions.MidlineRight);
+            roomPage.gameObject.SetActive(false);
+        }
+
+        private static RawImage LobbyPicture(Transform parent,string title,float x,float y,float width,float height)
+        {
+            var image=UiKit.Box(title,parent,x,y,width,height).gameObject.AddComponent<RawImage>();
+            image.raycastTarget=false;
+            return image;
+        }
+
+        private LobbySeatCard BuildSeatCard(int i)
+        {
+            var card=new LobbySeatCard();
+            var rim=UiKit.Box("Seat "+(i+1),roomPage,56+(i%3)*338,126+(i/3)*335,322,319);
+            card.Rim=UiKit.Fill(rim,UiKit.RoundedSmall,Gold,1.3f);
+            var content=Panel(rim,"Player",3,3,316,313,Color.Lerp(new Color32(16,32,36,255),Teams[i],.091f));
+            card.Content=content.gameObject;
+            var glow=LobbyPicture(content,"Spotlight",0,14,316,249);
+            glow.texture=lobbyGlow;
+            glow.color=new Color(Teams[i].r,Teams[i].g,Teams[i].b,.39f);
+            var shadow=LobbyPicture(content,"Foot shadow",91,207,134,28);
+            shadow.texture=lobbyGlow;shadow.color=new Color(0,0,0,.77f);
+            var id=UiKit.Box("Player color",content,13,10,30,30);
+            UiKit.Fill(id,UiKit.Circle,Teams[i]);
+            Text(id,(i+1).ToString(),15,Ink,0,0,30,30,true,TextAlignmentOptions.Center);
+            card.Name=Text(content,"",19,Paper,53,5,188,39,true);
+            card.Name.textWrappingMode=TextWrappingModes.NoWrap;
+            card.Name.enableAutoSizing=true;card.Name.fontSizeMin=13;card.Name.fontSizeMax=19;
+            card.Role=Text(content,"",14,Teams[i],242,5,61,39,true,TextAlignmentOptions.MidlineRight);
+            card.Portrait=LobbyPicture(content,"Porter",60,39,196,196);
+            card.Costume=Text(content,"",16,Paper,16,230,284,33,true,TextAlignmentOptions.Center);
+            var controls=UiKit.Box("My character",content,0,109,316,52);
+            card.Controls=controls.gameObject;
+            LobbyArrow(controls,14,0,-1,()=>ChooseLook(-1));
+            LobbyArrow(controls,255,0,1,()=>ChooseLook(1));
+            var bar=UiKit.Box("Ready status",content,8,266,300,39);
+            card.StateBar=UiKit.Fill(bar,UiKit.RoundedSmall,Color.white,1.9f);
+            card.Check=UiKit.Icon(bar,UiKit.Check,Paper,81,8,23);
+            card.State=Text(bar,"",16,Paper,108,0,188,39,true);
+
+            var empty=Panel(rim,"Vacant",1,1,320,317,new Color32(18,35,37,251));
+            card.Empty=empty.gameObject;
+            Text(empty,"0"+(i+1),16,new Color32(111,137,130,255),17,8,60,36,true);
+            UiKit.Icon(empty,UiKit.People,new Color32(91,118,109,255),128,103,64);
+            Text(empty,"Chỗ trống",17,Muted,10,169,300,39,true,TextAlignmentOptions.Center);
+            card.Add=Button(empty,"+  Thêm máy",76,226,168,42,()=>SetSeats(1),false,16);
+            return card;
+        }
+
+        private UiKit.Action LobbyArrow(Transform parent,float x,float y,int direction,UnityEngine.Events.UnityAction click)
+        {
+            var arrow=Button(parent,"",x,y,47,44,click,false,16);
+            arrow.Root.name=direction<0?"Previous":"Next";
+            var colors=arrow.Button.colors;
+            colors.normalColor=new Color32(62,87,80,255);
+            colors.highlightedColor=colors.selectedColor=new Color32(96,117,100,255);
+            colors.pressedColor=new Color32(35,63,61,255);
+            colors.disabledColor=new Color32(38,59,57,255);
+            arrow.Button.colors=colors;
+            var glyph=UiKit.Icon(arrow.Label.transform.parent,UiKit.Chevron,Paper,12,10,23);
+            if(direction<0)glyph.rectTransform.localScale=new Vector3(-1,1,1);
+            if(direction<0)glyph.rectTransform.anchoredPosition=new Vector2(35,-10);
+            return arrow;
+        }
+
+        private TMP_Text RoomRule(Transform parent,string title,int y,int index,UnityEngine.Events.UnityAction<int> click)
+        {
+            Text(parent,title,16,Muted,23,y,400,28,true);
+            var field=Panel(parent,title,22,y+30,426,50,new Color32(34,57,54,255));
+            hostSettings[index]=LobbyArrow(field,3,3,-1,()=>click(-1));
+            hostSettings[index+1]=LobbyArrow(field,376,3,1,()=>click(1));
+            return Text(field,"",20,Paper,56,0,314,50,true,TextAlignmentOptions.Center);
         }
         private SupplyRoomRules LobbyRules=>practiceLobby?practiceRules:session.Rules;
         private void ChangeRules(int option,int delta){
@@ -144,13 +233,14 @@ namespace Saban.UI
                 if(practiceLobby)rule.Map=next;else session.SetLobbyMap(next);
             }else if(option==1){
                 int next=Mathf.Clamp(rule.Rounds+delta,SupplyRoomRules.MinRounds,SupplyRoomRules.MaxRounds);
+                if(next==rule.Rounds)return;
                 if(practiceLobby)rule.Rounds=next;else session.SetLobbyRounds(next);
             }else{
                 if(practiceLobby)rule.MiniOnly=!rule.MiniOnly;else session.SetLobbyMode(!rule.MiniOnly);
             }
             if(practiceLobby)Refresh();
         }
-        private void SetSeats(int step){seats=Mathf.Clamp(seats+step,2,6);Refresh();}
+        private void SetSeats(int step){if(!practiceLobby)return;seats=Mathf.Clamp(seats+step,2,6);Refresh();}
         private void ChooseLook(int delta){
             int old=CurrentLook();
             int next=(old+delta+SupplyRoomRules.CharacterCount)%SupplyRoomRules.CharacterCount;
@@ -183,29 +273,71 @@ namespace Saban.UI
             string gamePort=string.IsNullOrWhiteSpace(port.text)?"7788":port.text.Trim();
             session.StartLan(creating,address.text.Trim(),gamePort,username);
         }
-        private void CharacterPreview(int skin){
-            if(coverCamera==null)return;
-            if(previewSkin==skin)return;
-            previewSkin=skin;
-            if(coverModel!=null){coverModel.gameObject.SetActive(false);Destroy(coverModel.gameObject);}
-            coverModel=SupplyFigures.CreateSkin(coverCamera.transform.parent,skin,Teams[skin]);
-            coverModel.position=new Vector3(-130,0,0);
-            coverModel.rotation=Quaternion.Euler(0,-7,0);
-            foreach(var t in coverModel.GetComponentsInChildren<Transform>(true))t.gameObject.layer=CoverLayer;
-            StartCoroutine(DrawPortrait(skin));
+        // Wait until the lobby and its board are staged, then refresh only dirty pictures.
+        // One disabled camera is shared by all six seats; no extra rendering on idle frames.
+        private System.Collections.IEnumerator DrawLobbyPictures()
+        {
+            drawingLobby=true;
+            try{
+                yield return null;
+                if(!roomPage.gameObject.activeInHierarchy||coverCamera==null)yield break;
+                for(int i=0;i<lobbyCards.Length;i++){
+                    var card=lobbyCards[i];
+                    if(card.Skin<0||card.RenderedSkin==card.Skin)continue;
+                    DrawPortrait(card,i);
+                    if(card.Costume==avatarName)portraitPixels=card.Pixels;
+                }
+                if(!LobbyRules.MiniOnly&&Camera.main!=null){
+                    int id=LobbyRules.Map;
+                    if(boardPostcards[id]==null)CaptureBoardDetail(id);
+                    boardPostcard.texture=boardPostcards[id];
+                }
+            }finally{drawingLobby=false;}
         }
-        private System.Collections.IEnumerator DrawPortrait(int skin){
-            yield return null;
-            if(skin!=previewSkin||!roomPage.gameObject.activeInHierarchy||coverCamera==null)yield break;
-            RenderPipeline.SubmitRenderRequest(coverCamera,new RenderPipeline.StandardRequest{destination=coverTexture});
-            if(portraitPixels==null)portraitPixels=new Texture2D(480,444,TextureFormat.RGB24,false);
+
+        private void DrawPortrait(LobbySeatCard card,int seat)
+        {
+            var model=SupplyFigures.CreateSkin(coverCamera.transform.parent,card.Skin,Teams[seat]);
+            model.SetPositionAndRotation(new Vector3(-130,0,0),Quaternion.Euler(0,seat%2==0?-11:11,0));
+            foreach(var t in model.GetComponentsInChildren<Transform>(true))t.gameObject.layer=CoverLayer;
             var previous=RenderTexture.active;
             try{
+                RenderPipeline.SubmitRenderRequest(coverCamera,new RenderPipeline.StandardRequest{destination=coverTexture});
                 RenderTexture.active=coverTexture;
-                portraitPixels.ReadPixels(new Rect(0,0,480,444),0,0);portraitPixels.Apply();
-                portraitImage.texture=portraitPixels;
-                Debug.Log("[Lobby portrait] Captured skin "+skin);
-            }finally{RenderTexture.active=previous;}
+                if(card.Pixels==null)card.Pixels=new Texture2D(PortraitSize,PortraitSize,TextureFormat.RGBA32,false);
+                card.Pixels.ReadPixels(new Rect(0,0,PortraitSize,PortraitSize),0,0,false);
+                card.Pixels.Apply(false);
+                card.Portrait.texture=card.Pixels;
+                card.Portrait.enabled=true;
+                card.RenderedSkin=card.Skin;
+            }finally{
+                RenderTexture.active=previous;
+                model.gameObject.SetActive(false);
+                Destroy(model.gameObject);
+            }
+        }
+
+        private void CaptureBoardDetail(int id)
+        {
+            // Shared valley, different focal points: the steel bridge and the river meander.
+            var cam=Camera.main;
+            var position=cam.transform.position;var rotation=cam.transform.rotation;
+            var previous=cam.targetTexture;float fov=cam.fieldOfView;
+            var postcard=new RenderTexture(852,424,24,RenderTextureFormat.ARGB32){name="Lobby · "+BoardNames[id]};
+            var focus=id==0?landmarks[0]:landmarks[1];
+            var offset=id==0?new Vector3(-6.2f,9.9f,-14):new Vector3(10,12,-18);
+            try{
+                cam.transform.SetPositionAndRotation(focus+offset,Quaternion.LookRotation(-offset));
+                cam.fieldOfView=39;
+                cam.targetTexture=postcard;
+                RenderPipeline.SubmitRenderRequest(cam,new RenderPipeline.StandardRequest{destination=postcard});
+                boardPostcards[id]=postcard;
+            }finally{
+                cam.targetTexture=previous;
+                cam.fieldOfView=fov;
+                cam.transform.SetPositionAndRotation(position,rotation);
+                if(boardPostcards[id]==null){postcard.Release();Destroy(postcard);}
+            }
         }
         private void UpdateRoomPages(bool live){
             bool room=!live&&(practiceLobby||session.ConnectedToRoom);
@@ -213,7 +345,6 @@ namespace Saban.UI
             homePage.gameObject.SetActive(!live&&!room);
             connectPage.gameObject.SetActive(!live&&!room&&connectVisible);
             roomPage.gameObject.SetActive(room);
-            if(!room)previewSkin=-1;
             if(live)return;
             var friendly=session.FriendlyStatus(session.Status);
             homeNotice.text=connectVisible?"":friendly;
@@ -228,30 +359,75 @@ namespace Saban.UI
             bool host=local||session.IsHost;
             var people=session.RoomSeats;
             var opts=LobbyRules;
-            roomTitle.text=local?"Chơi thử":$"Phòng LAN  ·  {people.Length}/6";
+            int count=local?seats:people.Length;
+            roomTitle.text=local?"Chơi với máy":"Phòng chờ LAN";
+            seatSummary.text=$"{count} / 6 người";
             roomAddress.text=local?"":session.IsHost?session.RoomAddress:"Đã kết nối";
+            lobbyBackdrop.texture=heroImage.texture;
+            lobbyBackdrop.enabled=lobbyBackdrop.texture!=null;
+            boardPostcard.texture=opts.MiniOnly?heroImage.texture:boardPostcards[opts.Map];
+            if(boardPostcard.texture==null)boardPostcard.texture=heroImage.texture;
+            previewLabel.text=opts.MiniOnly?"MINIGAME":$"BẢN ĐỒ   0{opts.Map+1}";
             mapOption.text=opts.MiniOnly?"Không dùng bàn":BoardNames[opts.Map];
+            mapOption.color=opts.MiniOnly?Muted:Paper;
             roundOption.text=opts.Rounds.ToString();
             modeOption.text=opts.MiniOnly?"Chỉ minigame":"Sa bàn + minigame";
             for(int i=0;i<hostSettings.Length;i++)hostSettings[i].Root.SetActive(host&&(!opts.MiniOnly||i>=2));
-            counter.gameObject.SetActive(local);
-            counter.text=$"{seats-1} máy";
+            hostSettings[2].Button.interactable=opts.Rounds>SupplyRoomRules.MinRounds;
+            hostSettings[3].Button.interactable=opts.Rounds<SupplyRoomRules.MaxRounds;
+            seatLabel.text=local?"Đối thủ máy":"Sẵn sàng";
+            counter.text=local?$"{seats-1} máy":$"{people.Count(p=>p.Ready)} / {count}";
             seatsMinus.Root.SetActive(local);seatsPlus.Root.SetActive(local);
-            int skin=CurrentLook();
-            avatarName.text=SupplyFigures.PorterNames[skin];
-            CharacterPreview(skin);
-            for(int i=0;i<6;i++){
-                bool seated=local?i<seats:i<people.Length;
-                roomNames[i].text=seated?(local?(i==0?SavedName:$"Máy {i}"):people[i].Name):"Trống";
-                roomLooks[i].text=seated?SupplyFigures.PorterNames[local?(skin+i)%SupplyRoomRules.CharacterCount:people[i].Character]:"";
-                roomReady[i].text=!seated?"":local?(i==0?"Bạn":"Máy"):(i==0?"Chủ phòng":people[i].Ready?"✓ Sẵn sàng":"Đang chọn");
+            seatsMinus.Button.interactable=seats>2;seatsPlus.Button.interactable=seats<6;
+            leave.Label.text=local?"Quay lại":"Rời phòng";
+
+            bool needPictures=!opts.MiniOnly&&boardPostcards[opts.Map]==null;
+            bool ownReady=false,hasSeat=false;
+            avatarName=null;
+            portraitPixels=null;
+            for(int i=0;i<lobbyCards.Length;i++){
+                var card=lobbyCards[i];
+                bool seated=i<count;
+                card.Content.SetActive(seated);
+                card.Empty.SetActive(!seated);
+                card.Add.Root.SetActive(local&&i==count);
+                if(!seated){
+                    card.Skin=-1;
+                    card.Rim.color=new Color32(55,78,73,214);
+                    continue;
+                }
+                bool self=local?i==0:people[i].Client==session.RoomLocalId;
+                bool ready=local||people[i].Ready;
+                card.Skin=local?(practiceLook+i)%SupplyRoomRules.CharacterCount:
+                    Mathf.Clamp(people[i].Character,0,SupplyRoomRules.CharacterCount-1);
+                card.Rim.color=self?Gold:Color.Lerp(new Color32(20,40,41,255),Teams[i],.4f);
+                card.Name.text=local?(i==0?SavedName:$"Máy {i}"):people[i].Name;
+                card.Role.text=self?"BẠN":local?"MÁY":i==0?"CHỦ":"";
+                card.Role.color=self?Gold:Teams[i];
+                card.Costume.text=SupplyFigures.PorterNames[card.Skin];
+                card.Controls.SetActive(self&&(host||!ready));
+                card.State.text=ready?"Sẵn sàng":"Đang chọn";
+                card.State.color=ready?(Color)new Color32(159,235,178,255):Gold;
+                card.StateBar.color=ready?new Color32(30,68,53,248):new Color32(73,58,37,248);
+                card.Check.sprite=ready?UiKit.Check:UiKit.Ring;
+                card.Check.color=card.State.color;
+                bool current=card.Pixels!=null&&card.RenderedSkin==card.Skin;
+                card.Portrait.enabled=current;
+                needPictures|=!current;
+                if(self){
+                    hasSeat=true;
+                    avatarName=card.Costume;
+                    ownReady=ready;
+                    if(current)portraitPixels=card.Pixels;
+                }
             }
+            if(needPictures&&!drawingLobby&&coverCamera!=null)StartCoroutine(DrawLobbyPictures());
             start.Root.SetActive(host);start.Button.interactable=local||session.MayStart;
             readyButton.Root.SetActive(!host);
-            bool ownReady=!local&&(people.FirstOrDefault(x=>x.Client==session.RoomLocalId)?.Ready??false);
+            readyButton.Button.interactable=hasSeat;
             readyButton.Label.text=ownReady?"Bỏ sẵn sàng":"Sẵn sàng";
-            roomHint.text=local?"":session.IsHost?(people.Length<2?"Chờ thêm người":session.MayStart?"Tất cả đã sẵn sàng":"Chờ mọi người sẵn sàng"):
-                (ownReady?"Chờ chủ phòng bắt đầu":"");
+            roomHint.text=local?"":session.IsHost?(count<2?"Chờ thêm người":session.MayStart?"Tất cả đã sẵn sàng":"Chờ mọi người sẵn sàng"):
+                !hasSeat?"Đang nhận chỗ…":ownReady?"Chờ chủ phòng bắt đầu":"";
         }
         private System.Collections.IEnumerator CaptureHomeBanner(){
             if(heroImage.texture!=null||boardWorld==null||Camera.main==null)yield break;
@@ -273,7 +449,9 @@ namespace Saban.UI
         }
         private void DestroyRoomPreview(){
             if(heroFrame!=null){heroFrame.Release();Destroy(heroFrame);}
-            if(portraitPixels!=null)Destroy(portraitPixels);
+            foreach(var card in lobbyCards)if(card?.Pixels!=null)Destroy(card.Pixels);
+            foreach(var frame in boardPostcards)if(frame!=null){frame.Release();Destroy(frame);}
+            if(lobbyGlow!=null)Destroy(lobbyGlow);
             if(coverTexture!=null){coverTexture.Release();Destroy(coverTexture);}
         }
     }

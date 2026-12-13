@@ -18,7 +18,7 @@ namespace Saban.Combat
             art.map = DienBienLayout.Create(.24f);
             art.muongThanh=true;
             art.Initialise(shader);
-            art.earth.SetFloat("_MuongThanh",1);
+            art.earth.SetFloat("_MuongThanh",1);art.timber.SetFloat("_MuongThanh",1);
             art.ConfigureGrade(spaces,links,route);
             var paths = new List<Vector2[]>();
             for(int i=0;i<spaces.Length;i++)
@@ -212,7 +212,8 @@ namespace Saban.Combat
             art.CampaignTableaux(NearPath);
             art.ValleyScars(NearPath);
             art.SupplyBridge(18);
-            art.Bridge(4,2.78f,false);
+            art.Bridge(-11,2.78f,false);
+            art.BasinZones(NearPath);
             art.Finish();
             return art;
         }

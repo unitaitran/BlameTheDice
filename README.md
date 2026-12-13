@@ -6,9 +6,9 @@ Game sa bàn 3D cho 2–6 người. Gieo xúc xắc, chọn đường, giao hàn
 
 - Tạo phòng: gửi bạn bè IP và cổng hiển thị trong sảnh. Vào phòng: nhập IP và cổng của chủ phòng. Hai bên dùng cùng phiên bản game.
 - Mỗi người chọn nhân vật và bấm **Sẵn sàng**. Chủ phòng chọn bố cục bản đồ, số vòng và chế độ **Sa bàn + minigame** hoặc **Chỉ minigame**.
-- **Space** gieo xúc xắc. Khi đến ngã rẽ, rê chuột để xem tuyến dự kiến rồi bấm để chọn.
+- **Space** gieo xúc xắc. Khi đến ngã rẽ, giữ Shift rồi rê chuột nếu muốn xem điểm đến; bấm chọn như bình thường.
 - **Ctrl** bật/tắt xem bản đồ tự do; **WASD** di chuyển camera. **Esc** mở cài đặt hoặc rời phòng.
-- **Canh nhịp:** bắt đầu lượt của mình bằng nút đồng hồ, rồi bấm **Space** hoặc dấu ✓ khi kim vào vùng vàng.
+- **Trò dân gian** luân phiên: Nhảy dây, Kéo co, Ô ăn quan, Bịt mắt bắt dê và Ném còn. Bấm Sẵn sàng, rồi dùng Space hoặc chọn đáp án tùy trò.
 
 ## Bản đồ hiện tại
 

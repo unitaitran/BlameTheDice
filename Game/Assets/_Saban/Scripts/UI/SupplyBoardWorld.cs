@@ -386,45 +386,14 @@ namespace Saban.UI
                 path=points.ToArray();
                 RouteCache.Add((a,b),path);return path;
             }
-            float bend=(a,b) switch {
-                (0,1) => 0.65f,
-                (4,5) => -0.62f,
-                (5,6) => 0.65f,
-                (6,7) => 0.6f,
-                (7,8) => -0.5f,
-                (8,9) => -0.42f,
-                (9,10) => 0.48f,
-                (10,11) => -0.49f,
-                (11,12) => -0.4f,
-                (15,16) => 0.64f,
-                (16,17) => -0.47f,
-                (18,19) => 0.56f,
-                (19,20) => -0.44f,
-                (20,21) => 0.64f,
-                (21,22) => 0.68f,
-                (22,23) => -0.67f,
-                (23,24) => -0.55f,
-                (24,25) => 0.66f,
-                (25,26) => -0.49f,
-                (27,28) => 0.69f,
-                (28,0) => -0.63f,
-                (29,30) => 0.61f,
-                (33,34) => -0.42f,
-                (34,35) => 0.53f,
-                (36,37) => -0.61f,
-                (37,38) => 0.59f,
-                (38,39) => -0.51f,
-                (40,41) => 0.53f,
-                (43,44) => 0.45f,
-                (44,45) => -0.31f,
-                (46,47) => 0.57f,
-                (47,48) => -0.43f,
-                (48,29) => 0.34f,
-                (4,50)=>-.64f,(50,51)=>.50f,(51,52)=>-.68f,(52,53)=>.56f,
-                (53,54)=>.24f,(54,55)=>.39f,(55,8)=>-.38f,(15,56)=>.64f,
-                (56,57)=>-.52f,(57,58)=>.72f,(58,19)=>-.50f,(23,59)=>.60f,(59,25)=>-1.0f,
-                _ => 0
+            float bend=(a,b) switch{
+                (13,14) or (26,27)=>0,
+                (4,50)=>-.74f,(51,52)=>.66f,(52,53)=>-1.0f,(54,55)=>.62f,
+                (15,56)=>.71f,(56,57)=>-.85f,(57,58)=>1.11f,(58,18)=>-.77f,
+                (21,22)=>-.61f,(22,59)=>1.06f,(59,19)=>.94f,(31,13)=>.70f,
+                _=>Mathf.Sin(a*1.183f+b*.423f)*Mathf.Min(1.08f,d.magnitude*.062f)
             };
+
             int steps=Mathf.Max(4,Mathf.CeilToInt(d.magnitude*1.2f));
             path=new Vector2[steps+1];
             var side=new Vector2(d.y,-d.x).normalized;
@@ -448,7 +417,7 @@ namespace Saban.UI
         private static float Deck(Vector2 p)
         {
             float across=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.40f,2.43f,Mathf.Abs(p.x-28)));
-            return (Mathf.Abs(p.y-18)<1.38f||Mathf.Abs(p.y-4)<1.38f) ? across*.17f:0;
+            return (Mathf.Abs(p.y-18)<1.38f||Mathf.Abs(p.y+11)<1.38f) ? across*.17f:0;
         }
         private Vector3 World(Vector2 p,float y)=>new(p.x,y+Deck(p)+(terrain!=null?terrain.SupplyGroundY(p):0),p.y);
         internal Vector3 Marker(int i)=>World(Squares[i],.61f);
@@ -465,7 +434,7 @@ namespace Saban.UI
                 if(d>worst){worst=d;worstId=i;}
             }
             float upper=terrain.SupplyGroundY(Squares[21]);
-            float low=terrain.SupplyGroundY(Squares[20]);
+            float low=terrain.SupplyGroundY(Squares[33]);
             float shared=Mathf.Max(Mathf.Abs(upper-terrain.SupplyGroundY(Squares[22])),
                 Mathf.Abs(upper-terrain.SupplyGroundY(Squares[45])));
             Grounded=worst<=.045f&&shared<=.035f&&upper-low>3f;
@@ -480,9 +449,9 @@ namespace Saban.UI
             RenderSettings.ambientMode=AmbientMode.Flat;
             RenderSettings.ambientLight=new Color32(133,151,157,255);
             RenderSettings.fog=true;RenderSettings.fogColor=new Color32(107,124,126,255);
-            RenderSettings.fogMode=FogMode.Linear;RenderSettings.fogStartDistance=39;RenderSettings.fogEndDistance=110;
+            RenderSettings.fogMode=FogMode.Linear;RenderSettings.fogStartDistance=56;RenderSettings.fogEndDistance=174;
             view.backgroundColor=RenderSettings.fogColor;
-            view.orthographic=false;view.fieldOfView=44;view.nearClipPlane=.2f;view.farClipPlane=156;
+            view.orthographic=false;view.fieldOfView=44;view.nearClipPlane=.2f;view.farClipPlane=270;
             view.allowHDR=true;view.allowMSAA=true;
             var render=view.GetUniversalAdditionalCameraData();
             render.renderPostProcessing=true;
@@ -546,7 +515,7 @@ namespace Saban.UI
             landingBeam=CombatLook.NewLine("Landing beam",transform,Color.white,.11f);
             landingBeam.positionCount=2; landingRing.enabled=landingCore.enabled=landingBeam.enabled=false;
             BuildNewEffects();BuildGear();BuildInteractionEffects();
-            focus=new Vector3(27,0,17);
+            focus=new Vector3(28,0,23);
             CameraAt(focus,true,1);
         }
 
@@ -684,8 +653,8 @@ namespace Saban.UI
             var forward=view.transform.forward;forward.y=0;forward.Normalize();
             var right=view.transform.right;right.y=0;right.Normalize();
             Vector3 motion=Vector3.ClampMagnitude(forward*input.y+right*input.x,1f)*dt*17.5f;
-            pan.x=Mathf.Clamp(pan.x+motion.x,4f,66f);
-            pan.y=Mathf.Clamp(pan.y+motion.z,2f,45f);
+            pan.x=Mathf.Clamp(pan.x+motion.x,-26f,89f);
+            pan.y=Mathf.Clamp(pan.y+motion.z,-21f,76f);
             aim=World(pan,0);
         }
 
@@ -784,7 +753,8 @@ namespace Saban.UI
 
         private void CameraAt(Vector3 center,bool overview,float alpha)
         {
-            Vector3 offset=overview?new Vector3(-4,52,-54):new Vector3(-4.25f,12.8f,-17.8f);
+            Vector3 offset=overview?new Vector3(-7,82,-91):new Vector3(-4.6f,14.3f,-20.4f);
+            if(!overview&&state?.Phase==SupplyPhase.Fork)offset*=1.23f;
             view.transform.position=Vector3.Lerp(view.transform.position,center+offset,alpha);
             view.transform.rotation=Quaternion.Slerp(view.transform.rotation,Quaternion.LookRotation(-offset),alpha);
         }
@@ -850,7 +820,7 @@ namespace Saban.UI
             DrawGear();DrawInteractionEffects();
             bool air=DrawNewEffects();
             bool wide=!live||Time.unscaledTime<overviewUntil||state.Phase==SupplyPhase.Finished||state.Phase==SupplyPhase.Flight;
-            Vector3 aim=new(35,1.0f,13.5f);
+            Vector3 aim=new(28,1.0f,23f);
             WideView=wide;
             if(live)
             {

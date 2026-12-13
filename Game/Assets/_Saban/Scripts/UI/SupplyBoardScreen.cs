@@ -24,16 +24,20 @@ namespace Saban.UI
         private static readonly Color[] Teams={new Color32(255,121,98,255),new Color32(128,195,250,255),new Color32(140,220,146,255),new Color32(248,204,101,255),new Color32(213,165,236,255),new Color32(248,237,205,255)};
 
         private static readonly string[] Places={
-            "Kho xuất phát","Đường đất","Vật dụng","Đường lầy","Trạm giao gạo","Kho gạo ven đồng","Bờ ruộng",
-            "Vật dụng","Trạm phía bắc","Trạm nghỉ","Kho gạo","Lối ven sông","Trạm chân cầu","Vật dụng",
-            "Bờ ruộng","Kho đồng đông","Lối qua ruộng","Trạm đồng đông","Trạm nghỉ","Vật dụng","Đường lầy",
-            "Trạm trên đồi","Kho trên đồi","Chân đồi phía nam","Trạm phía nam","Trạm nghỉ","Đường về","Vật dụng",
-            "Trạm bờ tây","Trạm làng","Kho trong làng","Trạm nghỉ","Trạm ven sông","Kho trong bản","Vật dụng",
-            "Trạm nghỉ","Lối vào bản","Vật dụng trong bản","Kho ruộng bậc","Trạm sườn bắc","Trạm bờ đông","Kho ruộng thấp",
-            "Trạm nghỉ","Khúc lầy chân đồi","Lối lên sườn tây","Trạm nghỉ trên đồi","Trạm đầu cầu","Kho bìa ruộng","Vật dụng ven ruộng",
-            "Chòi nghỉ ruộng cao","Bìa rừng phía tây","Quà ven rừng","Đường bùn bờ tây","Bãi nghỉ phía bắc",
-            "Lối lên bãi cao","Trạm giao đầu thung lũng","Đường bờ bắc","Kho phía đông","Quà trên sườn bắc","Đường vòng phía nam"
+            "Kho xuất phát","Lối ra ruộng","Ngã rẽ đầu bản","Lối vào rừng tây","Chân dốc phía tây",
+            "Kho bên rừng","Lối dốc đất đỏ","Khoảng rừng thưa","Bãi cao phía tây","Bản trên đồi bắc",
+            "Kho bãi cao phía bắc","Lối xuống bờ sông","Bờ tây Nậm Rốm","Đầu cầu bờ tây","Đầu cầu bờ đông",
+            "Chân rừng đông","Dốc rừng phía đông","Lối qua sườn bắc","Rừng đông bắc","Bãi trống trên cao",
+            "Sườn đá phía đông","Trạm trên sống đồi","Kho cao phía đông","Chân đồi phía nam","Trạm bờ nam",
+            "Đường thấp phía nam","Đầu cầu gỗ bờ đông","Đầu cầu gỗ bờ tây","Trạm gần điểm đầu","Trạm giữa ruộng tây",
+            "Kho cánh đồng","Lối tắt ra cầu","Trạm ruộng bờ đông","Kho ruộng đông","Bờ ruộng phía đông",
+            "Lối dưới chân đồi","Đường ven ruộng bắc","Ngã rẽ giữa bãi cao","Kho ruộng phía bắc","Trạm rìa rừng",
+            "Trạm giữa sườn đông","Kho phía đông","Ngã rẽ xuống dốc","Dốc về ruộng nam","Điểm nghỉ chân đồi",
+            "Lối lên sống đồi","Lối tắt về ruộng tây","Kho gần đường vòng","Vật dụng đầu bản","Lối rừng phía bắc",
+            "Lối sâu vào rừng","Quà trong rừng tây","Dốc bùn phía tây","Chòi nghỉ đường rừng","Bãi cao vòng ngoài",
+            "Kho phía bắc","Lối ra sườn đông bắc","Kho dưới tán cây","Quà đường vành bắc","Quà ven rừng đông"
         };
+
         private RectTransform stage,map,menu,play,branches, roster;
         private Canvas canvas;
         private RectTransform handoff;
@@ -175,7 +179,7 @@ namespace Saban.UI
             Tip(pass.Rect,()=>"Kết thúc lượt, giữ lại món đồ chưa dùng.");
             var info=Slot(play,"Xem bản đồ",1541,()=>boardWorld?.Overview());Icon(info,20);info.Rect.anchoredPosition=new Vector2(1541,-54);
             Tip(info.Rect,()=>boardWorld?.Exploring==true?"WASD để xem bản đồ · Ctrl để quay lại":
-                turn.text+(string.IsNullOrEmpty(hint)?"":" · "+hint)+"\nCtrl: xem bản đồ · WASD: di chuyển · Esc: cài đặt");
+                turn.text+(string.IsNullOrEmpty(hint)?"":" · "+hint)+"\nCtrl + WASD: xem bàn · Shift: xem lối rẽ · Esc: cài đặt");
             BuildItemsUI(compactDock);
             BuildMapControls();
             rollResult=Panel(map,"Result above player",0,0,56,47,new Color32(20,28,24,247));
@@ -251,7 +255,7 @@ namespace Saban.UI
             round.text=ended?"ĐÃ KẾT THÚC":$"Vòng {v.Round}/{v.RoundLimit}";
             turn.text=ended?(v.GoalMet?"Cả nhóm hoàn thành!":"Chưa giao đủ gạo"):(mine?$"Lượt của {p.Name}":$"Chờ {p.Name}");
 
-            rankTitle.text=v.MiniOnly?"CANH NHỊP":"TIẾP TẾ";
+            rankTitle.text=v.MiniOnly?"MINIGAME":"TIẾP TẾ";
             if(ended&&v.MiniOnly){
                 int max=v.Players.Max(x=>x.MiniTotal);
                 turn.text="Thắng: "+string.Join(", ",v.Players.Where(pawn=>pawn.MiniTotal==max).Select(pawn=>pawn.Name));
@@ -263,7 +267,7 @@ namespace Saban.UI
             compactDock.anchoredPosition=new Vector2(ended?605:710,-767);
 
 
-            hint= ended ? (v.MiniOnly?"Tổng điểm Canh nhịp":"Giao nhiều nhất: "+string.Join(", ",v.Players.Where(x=>x.Delivered==v.Players.Max(a=>a.Delivered)).Select(x=>x.Name))) :
+            hint= ended ? (v.MiniOnly?"Tổng điểm minigame":"Giao nhiều nhất: "+string.Join(", ",v.Players.Where(x=>x.Delivered==v.Players.Max(a=>a.Delivered)).Select(x=>x.Name))) :
                 v.Phase switch {SupplyPhase.Roll=>mine?"Bấm gieo. Quân tự đi.":"Chờ tới lượt bạn.",SupplyPhase.Walking=>"Đang đi tự động.",
                     SupplyPhase.Fork=>mine?"Hai lối đang sáng. Chọn một lối.":"Đang chọn lối.",_=>Places[p.Node]+(mine?" • Chọn một hành động.":"")};
             roll.Root.SetActive(mine&&v.Phase==SupplyPhase.Roll);
@@ -363,7 +367,7 @@ namespace Saban.UI
             if(server){
                 if(!session.MayStart||session.Seated!=expected){Application.Quit(42);yield break;}
                 if(options){
-                    session.SetLobbyMap(1);session.SetLobbyRounds(3);session.SetLobbyMode(true);session.PickCharacter(5);
+                    session.SetLobbyMap(1);session.SetLobbyRounds(5);session.SetLobbyMode(true);session.PickCharacter(5);
                     while(!session.MayStart&&Time.unscaledTimeAsDouble<timeout)yield return null;
                     if(!session.MayStart){Application.Quit(69);yield break;}
                 }
@@ -372,12 +376,12 @@ namespace Saban.UI
             int phaseCount=0;
             while(Time.unscaledTimeAsDouble<timeout&&session.View.Phase!=SupplyPhase.Finished){
                 var v=session.View;
-                if(options&&!server&&v.Phase==SupplyPhase.Lobby&&session.Rules.Map==1&&session.Rules.MiniOnly&&session.Rules.Rounds==3){
+                if(options&&!server&&v.Phase==SupplyPhase.Lobby&&session.Rules.Map==1&&session.Rules.MiniOnly&&session.Rules.Rounds==5){
                     var me=session.RoomSeats.FirstOrDefault(p=>p.Client==session.RoomLocalId);
                     if(me!=null&&!me.Ready)session.ReadyLobby(true);
                 }
                 if(options&&v.Phase!=SupplyPhase.Lobby&&
-                    (v.MapId!=1||v.RoundLimit!=3||!v.MiniOnly||v.Players[0].Character!=5||v.Players.Skip(1).Any(p=>p.Character!=4))){
+                    (v.MapId!=1||v.RoundLimit!=5||!v.MiniOnly||v.Players[0].Character!=5||v.Players.Skip(1).Any(p=>p.Character!=4))){
                     Debug.LogError("[Lobby network] Rules or selected avatars differ");Application.Quit(71);yield break;
                 }
                 if(session.LocalTurn){
@@ -385,7 +389,10 @@ namespace Saban.UI
                     else if(v.Phase==SupplyPhase.Fork&&!session.ShowingRoll)Choose(0);
                     else if(v.Phase==SupplyPhase.Minigame){
                         if(v.MiniStart<0)session.Act(SupplyMove.MiniReady);
-                        else if(session.MiniProgress>=.13f+.019f*session.LocalPlayer){session.Act(SupplyMove.MiniPress);if(options)phaseCount++;}
+                        else if(v.RuntimeFolk){
+                            int action=SupplyFolkRules.BotInput(v.FolkKind,v.MiniTarget,session.MiniElapsed,v.MiniStep,.86);
+                            if(action>=0){session.Act(SupplyMove.MiniPress,action);if(options)phaseCount++;}
+                        }else if(session.MiniProgress>=.13f+.019f*session.LocalPlayer){session.Act(SupplyMove.MiniPress);if(options)phaseCount++;}
                     }
                     else if(v.Phase==SupplyPhase.Flight)session.Act(SupplyMove.ChooseFlight,SupplyMap.HomeNode);
                     else if(v.Phase==SupplyPhase.Action){
@@ -413,12 +420,12 @@ namespace Saban.UI
                 boardWorld?.StageCoverArt();canvas.enabled=false;
                 yield return new WaitForSecondsRealtime(1f);
             }else if(args.Contains("-supply-room-proof")){
-                practiceLobby=true;practiceLook=4;
+                practiceLobby=true;practiceLook=4;seats=6;
                 practiceRules.Map=1;practiceRules.Rounds=5;practiceRules.MiniOnly=false;
                 Refresh();
                 yield return new WaitForSecondsRealtime(.45f);
                 if(!roomPage.gameObject.activeSelf||mapOption.text!="Nậm Rốm"||roundOption.text!="5"||
-                    avatarName.text!="Mũ cối"||portraitPixels==null){Application.Quit(67);yield break;}
+                    avatarName.text!="Mũ cối"||portraitPixels==null||lobbyCards.Count(c=>c.Content.activeSelf&&c.Portrait.enabled&&c.Pixels!=null)!=6||lobbyCards.Count(c=>c.Controls.activeSelf)!=1||boardPostcards[1]==null){Application.Quit(67);yield break;}
                 Debug.Log("[Lobby proof] Room, map, rounds, preview PASS");
             }else if(args.Contains("-supply-board-alt-proof")){
                 practiceLobby=true;practiceRules.Map=1;practiceRules.Rounds=5;
@@ -426,11 +433,19 @@ namespace Saban.UI
                 yield return new WaitForSecondsRealtime(1.45f);
                 if(session.View.MapId!=1||!boardWorld.Grounded){Application.Quit(72);yield break;}
                 Debug.Log("[Board proof] Nậm Rốm preset, revised tile roles, all special tiles supported PASS");
+            }else if(Array.IndexOf(args,"-supply-folk-ui") is int gameIndex&&gameIndex>=0&&gameIndex+1<args.Length&&int.TryParse(args[gameIndex+1],out int folkRound)){
+                session.PrepareFolkProof(folkRound);
+                TakeMove(SupplyMove.MiniReady);
+                yield return new WaitForSecondsRealtime(folkRound==4?1.04f:.72f);
+                if(!folkPanel.gameObject.activeSelf||folkTitle.text!=SupplyFolkWidgets.Title(SupplyFolkRules.ForRound(folkRound))){
+                    Debug.LogError("[Folk UI] Incorrect round or hidden panel");Application.Quit(79);yield break;
+                }
+                Debug.Log($"[Folk UI] Round {folkRound} · {folkTitle.text} PASS");
             }else if(args.Contains("-supply-minionly-proof")){
                 practiceLobby=true;practiceRules.MiniOnly=true;practiceRules.Rounds=3;
                 StartLobby();
                 yield return new WaitForSecondsRealtime(.40f);
-                if(!session.View.MiniOnly||session.View.Phase!=SupplyPhase.Minigame||!miniPanel.gameObject.activeSelf){Application.Quit(68);yield break;}
+                if(!session.View.MiniOnly||session.View.Phase!=SupplyPhase.Minigame||!folkPanel.gameObject.activeSelf){Application.Quit(68);yield break;}
                 Debug.Log("[Lobby proof] Mini-only mode launched without board phase PASS");
             }else if(!menuOnly){
                 bool showFork=Environment.GetCommandLineArgs().Contains("-supply-fork-proof");
@@ -570,8 +585,13 @@ namespace Saban.UI
                     Canvas.ForceUpdateCanvases();
                     var pin=mapActions[5].Rect;
                     proofPointer=RectTransformUtility.WorldToScreenPoint(null,pin.TransformPoint(pin.rect.center));
+                    proofRouteInspect=false;
                     UpdateTooltipAt(Camera.main,proofPointer.Value);
-                    Debug.Log("[Routes proof] Short branch reaches gift, outer branch reaches mud with same dice PASS");
+                    if(tooltip.gameObject.activeSelf){Application.Quit(77);yield break;}
+                    proofRouteInspect=true;
+                    UpdateTooltipAt(Camera.main,proofPointer.Value);
+                    if(!tooltip.gameObject.activeSelf||!tooltipText.text.Contains("Ô quà")){Application.Quit(78);yield break;}
+                    Debug.Log("[Routes proof] Distinct forest/rice routes; detail hidden until intentional inspect PASS");
                 }else if(mode=="hazard"||mode=="hazard-home"){
                     yield return new WaitForSecondsRealtime(.37f);
                     roll.Button.onClick.Invoke();

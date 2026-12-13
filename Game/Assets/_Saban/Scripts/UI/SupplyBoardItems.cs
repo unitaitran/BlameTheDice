@@ -22,7 +22,7 @@ namespace Saban.UI
         private const int MeterWidth=382;
 
         private RectTransform inventory,healthBar;
-        private readonly Image[] hearts=new Image[SupplyMap.MaxHealth];
+        private readonly Image[] healthSegments=new Image[SupplyMap.MaxHealth];
         private UiKit.Action cargoSlot,offerSlot;
         private Image equippedIcon,giftIcon,offerIcon;
         private TMP_Text cargoCount,giftCount;
@@ -36,10 +36,14 @@ namespace Saban.UI
                 var inset=UiKit.Box("Slot inset",empty,2,2,36,35);
                 UiKit.Fill(inset,UiKit.RoundedSmall,new Color32(32,46,34,239));
             }
-            healthBar=Panel(play,"Private hearts",1454,97,127,36,new Color32(20,31,24,229));
-            for(int i=0;i<hearts.Length;i++)
-                hearts[i]=UiKit.Icon(healthBar,GearSprite(22),new Color32(245,125,106,255),7+i*29,5,25);
-            Tip(healthBar,()=>$"Còn {OwnPawn().Health}/{SupplyMap.MaxHealth} tim. Dừng trên ô bom mất 1 tim.");
+            healthBar=Panel(play,"Private health bar",1454,97,127,22,new Color32(20,31,24,240));
+            const float horizontalInset=6,gap=2;
+            float segmentWidth=(127-horizontalInset*2-gap*(healthSegments.Length-1))/healthSegments.Length;
+            for(int i=0;i<healthSegments.Length;i++){
+                var segment=UiKit.Box("Health segment "+(i+1),healthBar,horizontalInset+i*(segmentWidth+gap),6,segmentWidth,10);
+                healthSegments[i]=UiKit.Fill(segment,null,new Color32(237,126,107,255));
+            }
+            Tip(healthBar,()=>$"Máu: {OwnPawn().Health}/{SupplyMap.MaxHealth}. Dừng đúng ô bom: mất 1 máu. Hết máu: về ô xuất phát.");
             healthBar.gameObject.SetActive(false);
             cargoSlot=Slot(inventory,"Gạo",5,()=>FlashGear(9));
             var cargo=Icon(cargoSlot,9);
@@ -97,6 +101,7 @@ namespace Saban.UI
             Tip(miniButton.Rect,()=>session.View.MiniStart<0?"Bấm để bắt đầu canh nhịp.":"Bấm hoặc nhấn phím cách khi kim vào vùng vàng.");
             miniFeedback=Text(miniPanel,"",16,Muted,0,0,1,1);miniFeedback.gameObject.SetActive(false);
             miniPanel.gameObject.SetActive(false);
+            BuildFolkHud();
         }
 
         private int TurnKey()=>session.View.Round*SupplyMap.MaxPlayers+session.View.Active;
@@ -151,7 +156,10 @@ namespace Saban.UI
             if(!miniMine||SettingsOpen)return;
             var v=session.View;
             if(v.MiniStart<0)TakeMove(SupplyMove.MiniReady);
-            else if(session.MiniProgress>=0)TakeMove(SupplyMove.MiniPress);
+            else if(v.RuntimeFolk){
+                int input=SupplyFolkWidgets.DefaultArg(v.FolkKind,v.MiniStep);
+                if(input>=0)ChooseFolk(input);
+            }else if(session.MiniProgress>=0)TakeMove(SupplyMove.MiniPress);
         }
 
         private static string Item(SupplyItem item)=>item switch{
@@ -190,8 +198,11 @@ namespace Saban.UI
             bool showGear=mine&&v.Phase!=SupplyPhase.Minigame&&v.Phase!=SupplyPhase.Flight;
             inventory.gameObject.SetActive(showGear);
             healthBar.gameObject.SetActive(showGear);
-            if(showGear)for(int i=0;i<hearts.Length;i++)
-                hearts[i].color=i<p.Health?new Color32(246,124,102,255):new Color32(114,126,113,255);
+            if(showGear){
+                Color filled=p.Health<=1?new Color32(248,102,82,255):new Color32(237,126,107,255);
+                for(int i=0;i<healthSegments.Length;i++)
+                    healthSegments[i].color=i<p.Health?filled:new Color32(70,78,68,255);
+            }
             if(showGear){
                 int x=5;
                 PlaceSlot(cargoSlot,true,ref x);
@@ -212,7 +223,8 @@ namespace Saban.UI
             if(action&&!choice)hint=Places[p.Node]+" · Tự kết thúc lượt.";
 
             flightPanel.gameObject.SetActive(mine&&v.Phase==SupplyPhase.Flight);
-            miniPanel.gameObject.SetActive(v.Phase==SupplyPhase.Minigame&&!handoff.gameObject.activeSelf);
+            miniPanel.gameObject.SetActive(v.Phase==SupplyPhase.Minigame&&!v.RuntimeFolk&&!handoff.gameObject.activeSelf);
+            folkPanel.gameObject.SetActive(v.Phase==SupplyPhase.Minigame&&v.RuntimeFolk&&!handoff.gameObject.activeSelf);
             miniMine=mine&&v.Phase==SupplyPhase.Minigame;
             if(v.Phase==SupplyPhase.Minigame){
                 miniLead.text=!miniMine?"Chờ "+p.Name:v.MiniStart<0?"Bấm đồng hồ để bắt đầu":"Bấm khi kim vào vùng vàng";
@@ -369,7 +381,7 @@ namespace Saban.UI
             SupplyTile.Mud=>"Lượt sau đi ít hơn 2 bước.",
             SupplyTile.Rest=>"Xóa hiệu ứng đi chậm.",
             SupplyTile.Tools=>"Ô quà: dừng đúng ô để nhận một vật dụng.",
-            SupplyTile.Hazard=>"Ô bom · Dừng đúng ô: mất 1 tim. Hết tim sẽ về ô xuất phát.",
+            SupplyTile.Hazard=>"Ô bom · Dừng đúng ô: mất 1 máu. Hết máu sẽ về ô xuất phát.",
             _=>"Ô đường đi."
         });
         private void UpdateTooltip(Camera camera){
@@ -392,16 +404,22 @@ namespace Saban.UI
                 if(!entry.rect.gameObject.activeInHierarchy|| 
                     (!MayShowGear()&&entry.rect.IsChildOf(inventory)))continue;
                 if(RectTransformUtility.RectangleContainsScreenPoint(entry.rect,pointer,eventCam)){
+                    if(IsForkTipControl(entry.rect))continue;
                     detail=entry.text();break;
                 }
             }
             if(detail==null&&hoverPawn>=0)detail=TargetDescription(hoverPawn);
-            if(detail==null&&boardWorld!=null&&camera!=null&&!miniPanel.gameObject.activeSelf&&
-                !RectTransformUtility.RectangleContainsScreenPoint(rank,pointer,eventCam)&&
-                !(compactDock.gameObject.activeSelf&&RectTransformUtility.RectangleContainsScreenPoint(compactDock,pointer,eventCam))){
-                int i=boardWorld.TileUnder(pointer);
-                if(i>=0)detail=TileDescription(i)+((session.View.Traps&(1L<<i))!=0?" · Có bẫy cát.":"")+
-                    (hoverCell==i?"\nBấm để đáp xuống.":hoverBranch==i?"\n"+BranchTooltip(i):"");
+            if(detail==null&&boardWorld!=null&&camera!=null&&!miniPanel.gameObject.activeSelf&&!folkPanel.gameObject.activeSelf){
+                var v=session.View;
+                int i=OverUi(pointer)?-1:boardWorld.TileUnder(pointer);
+                int branch=MayShowGear()&&v.Phase==SupplyPhase.Fork?ForkBranchUnderPointer(v,pointer,i,eventCam):-1;
+                if(branch>=0){
+                    if(RouteInspectHeld)detail=BranchTooltip(branch);
+                }else if(i>=0){
+                    bool isForkExit=v.Phase==SupplyPhase.Fork&&System.Array.IndexOf(SupplyMap.Next[v.Players[v.Active].Node],i)>=0;
+                    if(!isForkExit)detail=TileDescription(i)+((v.Traps&(1L<<i))!=0?" · Có bẫy cát.":"")+
+                        (hoverCell==i?"\nBấm để đáp xuống.":"");
+                }
             }
             if(string.IsNullOrEmpty(detail)||!RectTransformUtility.ScreenPointToLocalPointInRectangle(stage,pointer,eventCam,out var local)){
                 tooltip.gameObject.SetActive(false);return;
@@ -417,6 +435,7 @@ namespace Saban.UI
             tooltip.gameObject.SetActive(true);
         }
         private void UpdateMinigame(){
+            PaintFolkHud();
             if(!miniPanel.gameObject.activeInHierarchy)return;
             var now=session.MiniProgress;
             bool started=session.View.MiniStart>=0;

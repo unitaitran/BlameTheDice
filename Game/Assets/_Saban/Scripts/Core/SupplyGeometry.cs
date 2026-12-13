@@ -5,12 +5,24 @@ namespace Saban.Core
     {
         // Coordinates are board units, not measurements of the historical site.
         public static readonly (float X,float Z)[] Cells={
-            (8f,4f),(6f,8.5f),(7f,13.4f),(7f,18.8f),(8.5f,24.1f),(9.5f,29.1f),(11.2f,34.5f),(15.3f,39.4f),(21.2f,42.3f),(24.3f,37.1f),
-            (21.7f,31.7f),(21.4f,25.7f),(23.8f,18f),(33f,18f),(35.4f,22.7f),(40.2f,27f),(45.8f,30f),(51.4f,29.2f),(57.2f,26.5f),(63.4f,26.1f),
-            (65.5f,21.65f),(61.6f,13.5f),(58.15f,8.45f),(52.15f,0.75f),(47.7f,4.2f),(40f,4f),(34f,4f),(21.9f,4f),(15.1f,4f),(12f,15.2f),
-            (17f,14.6f),(20.9f,17f),(37.8f,16.5f),(42.1f,13.4f),(46f,10.2f),(50.5f,7.1f),(12.4f,20.7f),(16.3f,23.4f),(13.8f,28.1f),(17.2f,33.9f),
-            (39.7f,21.9f),(44.7f,23.6f),(48.9f,23.8f),(54.8f,22.3f),(50.7f,17.2f),(56.6f,13.05f),(20.4f,8.5f),(15.9f,9.1f),(11.8f,10.5f),(20f,38.2f),
-            (1.4f,18.7f),(1.1f,25.8f),(4.1f,32.3f),(6.6f,38f),(16.8f,46f),(23f,46.6f),(38.8f,34.8f),(46.2f,38.3f),(58.2f,35f),(46.7f,-5.5f)
+            (6f,-13f),(3f,-5f),(1f,3f),(-8f,8f),(-14f,18f),(-16f,29f),(-14f,41f),(-9f,52f),
+            (0f,60f),(10f,62f),(19f,55f),(21f,45f),(22f,33f),(23f,18f),(34f,18f),(42f,29f),
+            (50f,41f),(60f,47f),(72f,44f),(81f,34f),(80f,22f),(75f,14f),(71f,7f),(62f,-7f),
+            (54f,-15f),(45f,-15f),(34f,-11f),(23f,-11f),(15f,-14f),(12f,5f),(17f,12f),(16f,22f),
+            (42f,18f),(47f,16f),(51f,10f),(53f,2f),(15f,32f),(13f,42f),(10f,51f),(3f,45f),
+            (49f,32f),(56f,27f),(60f,19f),(59f,8f),(58f,-1f),(67f,13f),(18f,-1f),(11f,-1f),
+            (6f,-1f),(-2f,50f),(-22f,24f),(-25f,36f),(-23f,49f),(-15f,62f),(-5f,70f),(7f,72f),
+            (38f,40f),(45f,54f),(60f,58f),(86f,0f)
+        };
+        public static string District(int node)=>node switch{
+            3 or 4 or 5 or 6 or 50 or 51 or 52 or 53 => "Rừng sườn tây",
+            7 or 8 or 9 or 10 or 38 or 39 or 49 or 54 or 55 => "Bãi cao phía bắc",
+            11 or 12 or 13 or 14 => "Bờ sông và cầu",
+            15 or 16 or 17 or 18 or 19 or 20 or 56 or 57 or 58 or 59 => "Rừng sườn đông",
+            21 or 22 or 45 => "Sống đồi phía đông",
+            23 or 24 or 25 or 26 or 27 or 28 => "Đường vòng phía nam",
+            32 or 33 or 34 or 35 or 40 or 41 or 42 or 43 or 44 => "Ruộng thấp bờ đông",
+            _ => "Ruộng thấp bờ tây"
         };
 
         public static int[] BranchTrace(int fork,int first,int steps,out bool anotherChoice){
@@ -49,7 +61,7 @@ namespace Saban.Core
             return reachable;
         }
         private static bool Top(int i)=>i is 21 or 22 or 45;
-        private static bool SameLayer(int a,int b)=>(Cells[a].X<28f)==(Cells[b].X<28f)&&Top(a)==Top(b);
+        private static bool SameLayer(int a,int b)=>(Cells[a].X<28f)==(Cells[b].X<28f)&&Top(a)==Top(b)&&(Cells[a].X<-7f)==(Cells[b].X<-7f)&&(Cells[a].X>74f)==(Cells[b].X>74f);
         public static float Distance(int a,int b){
             var p=Cells[a];var q=Cells[b];float dx=p.X-q.X,dz=p.Z-q.Z;
             return (float)Math.Sqrt(dx*dx+dz*dz);
@@ -58,13 +70,13 @@ namespace Saban.Core
             if(a<0||b<0||a>=Cells.Length||b>=Cells.Length)return false;
             // A nearby parallel lane also counts, but never through the river or
             // between foot and summit unless the actual playable route connects them.
-            return ThreeLinks[a,b] || SameLayer(a,b)&&Distance(a,b)<=12.9f;
+            return ThreeLinks[a,b] || SameLayer(a,b)&&Distance(a,b)<=16.4f;
         }
         public static int PullDestination(int actor,int other){
             if(!InRange(actor,other)||actor==other)return -1;
             int best=-1;float start=Distance(actor,other),bestDistance=start-.12f;
             for(int i=0;i<Cells.Length;i++){
-                if(i==other||!SameLayer(other,i)||Distance(other,i)>6.2f)continue;
+                if(i==other||!SameLayer(other,i)||Distance(i,other)>12.2f)continue;
                 float distance=Distance(actor,i);
                 if(distance<bestDistance){best=i;bestDistance=distance;}
             }

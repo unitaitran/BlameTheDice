@@ -38,7 +38,7 @@ namespace Saban.Networking
             manager=GetComponent<NetworkManager>();
             var transport=GetComponent<NetworkTransport>() ?? DirectIpConnectionProvider.CreateTransport(gameObject);
             manager.NetworkConfig=new NetworkConfig {
-                NetworkTransport=transport, EnableSceneManagement=false, ConnectionApproval=true, ProtocolVersion=125
+                NetworkTransport=transport, EnableSceneManagement=false, ConnectionApproval=true, ProtocolVersion=127
             };
             connection=new DirectIpConnectionProvider(manager,transport);
             manager.ConnectionApprovalCallback=Approve;
@@ -169,14 +169,20 @@ namespace Saban.Networking
                 View.Phase=SupplyPhase.Action;View.Players[0].Node=2;View.Players[0].Item=SupplyItem.Sand;
                 game.Command(0,SupplyMove.PlaceSand);
             }else{
-                View.Phase=SupplyPhase.Action;View.Players[0].Node=29;View.Players[0].Item=SupplyItem.Pull;
-                View.Players[1].Node=37;game.View.LastTo=29;
+                View.Phase=SupplyPhase.Action;View.Players[0].Node=31;View.Players[0].Item=SupplyItem.Pull;
+                View.Players[1].Node=13;game.View.LastTo=31;
             }
             lastPublished=-1;Schedule();Publish(true);
         }
 
+        public void PrepareFolkProof(int round){
+            if(Array.IndexOf(Environment.GetCommandLineArgs(),"-supply-folk-ui")<0||online)return;
+            Practice("Tài",2,false,new SupplyRoomRules{MiniOnly=true,Rounds=5},0);
+            if(game==null)return;
+            View.Round=Mathf.Clamp(round,1,5);Publish(true);
+        }
         private void NewGame(string[] list,bool[] humans,SupplyRoomRules rules=null,int[] characters=null){
-            game=new SupplyGame(Guid.NewGuid().GetHashCode());game.Start(list,humans,rules,characters);
+            game=new SupplyGame(Guid.NewGuid().GetHashCode());game.Start(list,humans,rules,characters,true);
             View=game.View;scheduledRollSerial=0;Status="";lastPublished=-1; Schedule();Publish(true);
         }
         public bool LocalTurn=>View.Phase!=SupplyPhase.Lobby && View.Phase!=SupplyPhase.Finished &&
@@ -184,10 +190,11 @@ namespace Saban.Networking
         private double MatchClock => online&&manager.IsListening?manager.ServerTime.Time:Time.unscaledTimeAsDouble;
         public double RollRevealLeft=>View.RollUntil-MatchClock;
         public bool ShowingRoll=>View.Roll>0&&(View.Phase==SupplyPhase.Walking||View.Phase==SupplyPhase.Fork)&&RollRevealLeft>0;
-        public float MiniProgress=>View.MiniStart<0?-1f:(float)((MatchClock-View.MiniStart)/SupplyGame.MiniDuration);
+        public double MiniElapsed=>View.MiniStart<0?-1:MatchClock-View.MiniStart;
+        public float MiniProgress=>View.MiniStart<0?-1f:(float)(MiniElapsed/Math.Max(.01,View.CurrentMiniDuration));
         private bool Dispatch(int seat,SupplyMove move,int arg)=>!ShowingRoll&&(move switch{
             SupplyMove.MiniReady=>game.MiniReady(seat,MatchClock),
-            SupplyMove.MiniPress=>game.PressMini(seat,MatchClock),
+            SupplyMove.MiniPress=>game.PressMini(seat,MatchClock,arg),
             _=>game.Command(seat,move,arg)
         });
         public bool CanUseOn(int target){

@@ -73,6 +73,21 @@ namespace Saban.Tests
             Assert.That(g.View.BurstSerial,Is.Zero);
         }
 
+        [Test] public void BasinBranchesSeparateInSpaceAndDontRejoinInsideOneRoll()
+        {
+            var board=SupplyGeometry.Cells;
+            Assert.That(board.Max(x=>x.X)-board.Min(x=>x.X),Is.GreaterThanOrEqualTo(100));
+            Assert.That(board.Max(x=>x.Z)-board.Min(x=>x.Z),Is.GreaterThanOrEqualTo(85));
+            for(int root=0;root<SupplyMap.CellCount;root++){
+                var paths=SupplyMap.Next[root];
+                if(paths.Length!=2)continue;
+                Assert.That(SupplyGeometry.Distance(paths[0],paths[1]),Is.GreaterThanOrEqualTo(7.5));
+                var a=SupplyGeometry.BranchTrace(root,paths[0],6,out _);
+                var b=SupplyGeometry.BranchTrace(root,paths[1],6,out _);
+                Assert.That(a.Intersect(b),Is.Empty,$"Fork {root} merges before two routes form distinct choices");
+            }
+        }
+
         [Test] public void JunctionPreviewSeparatesShortAndOuterBranches()
         {
             Assert.That(SupplyGeometry.BranchTrace(4,5,3,out bool shortDecision),Is.EqualTo(new[]{5,6,7}));
@@ -81,7 +96,7 @@ namespace Saban.Tests
             Assert.That(SupplyGeometry.BranchTrace(4,50,3,out bool outerDecision),Is.EqualTo(new[]{50,51,52}));
             Assert.That(outerDecision,Is.False);
             Assert.That(SupplyRoomRules.Tile(0,52),Is.EqualTo(SupplyTile.Mud));
-            Assert.That(SupplyGeometry.BranchTrace(15,16,3,out bool secondFork),Is.EqualTo(new[]{16,17}));
+            Assert.That(SupplyGeometry.BranchTrace(15,16,3,out bool secondFork),Is.EqualTo(new[]{16}));
             Assert.That(secondFork,Is.True);
             Assert.That(SupplyGeometry.BranchTrace(4,13,3,out _),Is.Empty);
         }
@@ -94,8 +109,8 @@ namespace Saban.Tests
             Assert.That(g.View.Left,Is.EqualTo(2));
             Assert.That(g.Command(0,SupplyMove.Branch,14),Is.False);
             Assert.That(g.Command(0,SupplyMove.Branch,3),Is.True);
-            Assert.That(g.View.Phase,Is.EqualTo(SupplyPhase.Fork));
-            Assert.That(g.Command(0,SupplyMove.Branch,4),Is.True);
+            Assert.That(g.View.Phase,Is.EqualTo(SupplyPhase.Walking));
+            Assert.That(g.StepAutomatic(),Is.True);
             Assert.That(g.View.Players[0].Node,Is.EqualTo(4));
             Assert.That(g.View.Left,Is.Zero);
             Assert.That(g.View.Phase,Is.EqualTo(SupplyPhase.Action));
@@ -132,11 +147,11 @@ namespace Saban.Tests
             Assert.That(b.Node,Is.EqualTo(SupplyMap.HomeNode));Assert.That(b.Cargo,Is.EqualTo(1));
             Assert.That(v.Active,Is.EqualTo(1));Assert.That(v.Phase,Is.EqualTo(SupplyPhase.Roll));
         }
-        [Test] public void ExpansionHas60ReachableCellsAndElevenDistinctForks()
+        [Test] public void BasinHas60ReachableCellsAndTenDistinctForks()
         {
             Assert.That(SupplyMap.Tiles.Length,Is.EqualTo(60));
             Assert.That(SupplyMap.Next.Length,Is.EqualTo(SupplyMap.CellCount));
-            Assert.That(SupplyMap.Next.Count(n=>n.Length==2),Is.EqualTo(11));
+            Assert.That(SupplyMap.Next.Count(n=>n.Length==2),Is.EqualTo(10));
             Assert.That(SupplyMap.Next.All(n=>n.Length is 1 or 2),Is.True);
             Assert.That(SupplyMap.Tiles.Count(t=>t==SupplyTile.Depot),Is.GreaterThanOrEqualTo(6));
             Assert.That(SupplyMap.Tiles.Count(t=>t==SupplyTile.Delivery),Is.GreaterThanOrEqualTo(6));
@@ -159,14 +174,14 @@ namespace Saban.Tests
         [Test] public void LinkedWestBranchCanRejoinMainWithoutTakingExtraSteps()
         {
             var g=Game(3);
-            g.View.Players[0].Node=3;
+            g.View.Players[0].Node=31;
             Assert.That(g.Command(0,SupplyMove.Roll),Is.True);
             Assert.That(g.View.Phase,Is.EqualTo(SupplyPhase.Fork));
             Assert.That(g.Command(0,SupplyMove.Branch,36),Is.True);
             Assert.That(g.StepAutomatic(),Is.True);
             Assert.That(g.View.Players[0].Node,Is.EqualTo(37));
             Assert.That(g.View.Phase,Is.EqualTo(SupplyPhase.Fork));
-            Assert.That(g.Command(0,SupplyMove.Branch,11),Is.True);
+            Assert.That(g.Command(0,SupplyMove.Branch,39),Is.True);
             Assert.That(g.View.Left,Is.Zero);
             Assert.That(g.View.Phase,Is.EqualTo(SupplyPhase.Action));
         }
@@ -247,14 +262,14 @@ namespace Saban.Tests
         }
 
         [Test] public void RangedPullAllowsParallelLaneButDoesNotCrossRiver(){
-            Assert.That(SupplyGeometry.InRange(29,37),Is.True);
+            Assert.That(SupplyGeometry.InRange(11,36),Is.True);
             Assert.That(SupplyGeometry.InRange(10,14),Is.False);
-            int dest=SupplyGeometry.PullDestination(29,37);
+            int dest=SupplyGeometry.PullDestination(11,36);
             Assert.That(dest,Is.Not.EqualTo(-1));
-            Assert.That(SupplyGeometry.Distance(29,dest),Is.LessThan(SupplyGeometry.Distance(29,37)));
+            Assert.That(SupplyGeometry.Distance(11,dest),Is.LessThan(SupplyGeometry.Distance(11,36)));
             Assert.That(SupplyGeometry.PullDestination(21,20),Is.Not.EqualTo(21));
             var g=Game();var v=g.View;v.Phase=SupplyPhase.Action;
-            v.Players[0].Node=29;v.Players[0].Item=SupplyItem.Pull;v.Players[1].Node=37;
+            v.Players[0].Node=11;v.Players[0].Item=SupplyItem.Pull;v.Players[1].Node=36;
             Assert.That(g.ViewFor(0).PrivatePull[1],Is.EqualTo(dest));
             Assert.That(g.ViewFor(1).PrivatePull,Is.Empty);
             Assert.That(g.Command(0,SupplyMove.Pull,1),Is.True);
