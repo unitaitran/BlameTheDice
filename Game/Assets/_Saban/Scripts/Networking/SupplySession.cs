@@ -38,7 +38,7 @@ namespace Saban.Networking
             manager=GetComponent<NetworkManager>();
             var transport=GetComponent<NetworkTransport>() ?? DirectIpConnectionProvider.CreateTransport(gameObject);
             manager.NetworkConfig=new NetworkConfig {
-                NetworkTransport=transport, EnableSceneManagement=false, ConnectionApproval=true, ProtocolVersion=129
+                NetworkTransport=transport, EnableSceneManagement=false, ConnectionApproval=true, ProtocolVersion=130
             };
             connection=new DirectIpConnectionProvider(manager,transport);
             manager.ConnectionApprovalCallback=Approve;
@@ -200,6 +200,22 @@ namespace Saban.Networking
             lastPublished=-1;Schedule();Publish(true);
         }
 
+        public void PrepareQuangProof(bool rain){
+            if(Array.IndexOf(Environment.GetCommandLineArgs(),"-supply-quang-weather-proof")<0||online)return;
+            LocalPlayer=0;Hotseat=false;
+            game=new SupplyGame(1954,()=>3);
+            game.Start(new[]{"Tài","An"},new[]{true,true},
+                new SupplyRoomRules{Map=SupplyRoomRules.QuangTriMap,Rounds=8},new[]{0,3},true);
+            View=game.View;
+            View.Round=rain?3:2;
+            View.Players[0].Node=12;View.Players[1].Node=13;
+            View.Players[0].ArchiveKinds=4;
+            if(!rain&&(!game.Command(0,SupplyMove.Roll)||View.Phase!=SupplyPhase.Fork))
+                throw new InvalidOperationException("The dry Quang Tri shortcut should be open.");
+            scheduledRollSerial=View.RollSerial;
+            lastPublished=-1;Schedule();Publish(true);
+        }
+
         private void NewGame(string[] list,bool[] humans,SupplyRoomRules rules=null,int[] characters=null){
             ResetParallelClient();
             var args=Environment.GetCommandLineArgs();
@@ -283,18 +299,19 @@ namespace Saban.Networking
             if(packet.View.Players.Length>capacity||(packet.Seats?.Length??0)>capacity||
                packet.Counting<0||packet.Counting>capacity)return;
             var incoming=packet.View;
+            if(incoming.ArchiveWinnerMask<0||incoming.ArchiveWinnerMask>63)return;
             if(incoming.MapId<0||incoming.MapId>=SupplyRoomRules.MapCount||(incoming.DeliveredKinds&~7)!=0||
                (incoming.ParallelMini&&(!incoming.MiniOnly||!receivedRules.MiniOnly)))return;
             if(incoming.Phase!=SupplyPhase.Lobby &&
                 (packet.Rules==null||packet.Rules.Map!=incoming.MapId||packet.Rules.MiniOnly!=incoming.MiniOnly||incoming.Players.Length<2||
                 incoming.Active<0||incoming.Active>=incoming.Players.Length||
-                incoming.Players.Any(p=>p==null||p.Node<0||p.Node>=SupplyMap.CellCount||(p.CargoKinds&~7)!=0)))return;
+                incoming.Players.Any(p=>p==null||p.Node<0||p.Node>=SupplyMap.CellCount||((p.CargoKinds|p.ArchiveKinds)&~7)!=0)))return;
             if(Trace){
                 var pv=packet.View;
                 bool allowed=packet.Seat==pv.Active&&pv.Phase!=SupplyPhase.Lobby&&pv.Phase!=SupplyPhase.Finished;
                 for(int i=0;i<pv.Players.Length;i++){
                     var p=pv.Players[i];
-                    if((!allowed||i!=packet.Seat)&&(p.Item!=SupplyItem.None||p.Cargo!=0||p.CargoKinds!=0||p.Health!=0||p.Slow!=0||p.Immunity!=0||p.HasBox||p.Offer!=SupplyItem.None||(p.Gifts!=null&&p.Gifts.Length>0))){
+                    if((!allowed||i!=packet.Seat)&&(p.Item!=SupplyItem.None||p.Cargo!=0||p.CargoKinds!=0||p.ArchiveKinds!=0||p.Health!=0||p.Slow!=0||p.Immunity!=0||p.HasBox||p.Offer!=SupplyItem.None||(p.Gifts!=null&&p.Gifts.Length>0))){
                         Debug.LogError("[Supply LAN] PRIVATE FIELD LEAK");Application.Quit(46);return;
                     }
                 }

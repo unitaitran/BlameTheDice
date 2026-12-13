@@ -5,13 +5,16 @@ namespace Saban.Core
     // Presets identify actual match rules. Never trust incoming values without normalization.
     [Serializable] public sealed class SupplyRoomRules
     {
-        public const int CharacterCount=6,MapCount=3,MinRounds=3,MaxRounds=10;
-        public const int BachDangMap=2;
+        public const int CharacterCount=6,MapCount=4,MinRounds=3,MaxRounds=10;
+        public const int BachDangMap=2,QuangTriMap=3;
+        public static bool RainRound(int round)=>QuangTriBoard.Rain(round);
+        public static int ArchiveAt(int node)=>QuangTriBoard.ArchiveAt(node);
+        public static int StartNode(int map,int seat)=>map==QuangTriMap?QuangTriBoard.Starts[seat]:SupplyMap.HomeNode;
         public const int BoardCapacity=6, MiniCapacity=8;
         public int Capacity=>MiniOnly?MiniCapacity:BoardCapacity;
         public static bool TideHigh(int round)=>BachDangBoard.High(round);
-        public static int[] Next(int map,int node,int round)=>map==BachDangMap?BachDangBoard.Next(node,round):SupplyMap.Next[node];
-        public static int[] AllNext(int map,int node)=>map==BachDangMap?BachDangBoard.AllNext(node):SupplyMap.Next[node];
+        public static int[] Next(int map,int node,int round)=>map==QuangTriMap?QuangTriBoard.Next(node,round):map==BachDangMap?BachDangBoard.Next(node,round):SupplyMap.Next[node];
+        public static int[] AllNext(int map,int node)=>map==QuangTriMap?QuangTriBoard.AllNext(node):map==BachDangMap?BachDangBoard.AllNext(node):SupplyMap.Next[node];
         public static int CrateAt(int node)=>BachDangBoard.CrateAt(node);
         public static int CrateCount(int mask)=>BachDangBoard.CountCrates(mask);
         public static bool CanTakeCrate(int node,int carriedMask,int deliveredMask,int capacity){
@@ -23,6 +26,7 @@ namespace Saban.Core
         public bool MiniOnly;
         public SupplyRoomRules Copy()=>new SupplyRoomRules{Map=Math.Max(0,Math.Min(MapCount-1,Map)),Rounds=Math.Max(MinRounds,Math.Min(MaxRounds,Rounds)),MiniOnly=MiniOnly};
         public static SupplyTile Tile(int map,int node){
+            if(map==QuangTriMap)return QuangTriBoard.Tile(node);
             if(map==BachDangMap)return BachDangBoard.Tile(node);
             if(map!=1)return SupplyMap.Tiles[node];
             // Nậm Rốm is a second board layout on the same valley art. Exchange

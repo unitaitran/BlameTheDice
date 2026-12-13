@@ -17,7 +17,9 @@ Game sa bàn 3D cho 2–6 người và Chỉ minigame cho 2–8 người. Gieo x
 
 **Bạch Đằng** là một sa bàn sông hư cấu, có 60 ô như Điện Biên nhưng hình và luật khác. Triều cao mở đường phà; triều thấp mở lối qua bãi. Các tuyến đê và cầu cố định vẫn đi được ở cả hai trạng thái. Nhận và đưa ba loại kiện hàng khác nhau về điểm giao của chợ; kiện trùng không được tính hai lần. Hai người chơi thì người đi lượt thứ hai bắt đầu với một kiện vải.
 
-Quảng Trị và Củ Chi chưa có trong bản chơi này; xem tài liệu trong [docs/design](docs/design).
+**Quảng Trị** lấy cảm hứng từ ký ức bên Thạch Hãn. Đây là bốn khu trưng bày hư cấu, không tái hiện trận đánh. Dừng đúng điểm tư liệu để nhận bản sao ảnh, ký họa hoặc bưu thiếp; nộp một bộ đủ ba loại ở bàn trưng bày. Mỗi vòng thứ ba trời mưa và đóng hai lối tắt thấp; đường vòng vẫn thông. Hết số vòng, ai nộp nhiều bộ nhất đứng đầu.
+
+Củ Chi chưa có trong bản chơi này; xem thiết kế trong [docs/design](docs/design).
 
 ## Phát triển
 

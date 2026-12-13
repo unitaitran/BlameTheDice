@@ -35,6 +35,64 @@ namespace Saban.UI
             }
             return string.Join(", ",areas);
         }
+        private bool ArchiveBoard=>session.View.MapId==SupplyRoomRules.QuangTriMap&&!session.View.MiniOnly;
+        private static readonly string[] ArchiveNames={"Ảnh","Ký họa","Bưu thiếp"};
+        private static readonly Color[] ArchiveColors={
+            new Color32(255,205,117,255),new Color32(130,226,232,255),new Color32(224,175,247,255)
+        };
+        private RectTransform archiveShelf;
+        private Image albumSymbol;
+        private readonly Image[] archiveSlots=new Image[3],archiveGlyphs=new Image[3],archiveChecks=new Image[3];
+        private static string ArchiveLabel(int mask)=>mask==1?ArchiveNames[0]:mask==2?ArchiveNames[1]:mask==4?ArchiveNames[2]:"";
+        private static string ArchiveWinners(SupplyView v)
+        {
+            var names=new List<string>();
+            for(int seat=0;seat<v.Players.Length;seat++)if((v.ArchiveWinnerMask&(1<<seat))!=0)names.Add(v.Players[seat].Name);
+            return names.Count>1?"Đồng hạng: "+string.Join(", ",names):"Thắng: "+string.Join("",names);
+        }
+        private void BuildArchiveShelf()
+        {
+            albumSymbol=UiKit.Icon(rank,GearSprite(31),Gold,119,11,19);
+            albumSymbol.gameObject.SetActive(false);
+            archiveShelf=Panel(boardLayer,"Private album",727,827,146,47,new Color32(18,35,38,244));
+            for(int i=0;i<3;i++){
+                int slot=i;
+                var card=Panel(archiveShelf,ArchiveNames[i],5+i*46,4,44,39,Paper);
+                archiveSlots[i]=card.GetComponent<Image>();
+                archiveSlots[i].raycastTarget=true;
+                archiveGlyphs[i]=UiKit.Icon(card,GearSprite(28+i),Paper,7,4,30);
+                archiveChecks[i]=UiKit.Icon(card,UiKit.Check,Mint,30,25,13);
+                Tip(card,()=>ArchiveNames[slot]+((OwnPawn().ArchiveKinds&(1<<slot))!=0?
+                    " · Đã sưu tầm.":" · Còn thiếu. Dừng tại quầy có biểu tượng này."));
+            }
+            archiveShelf.gameObject.SetActive(false);
+        }
+        private bool MayShowArchive()=>ArchiveBoard&&MayShowGear()&&session.View.Phase!=SupplyPhase.Minigame&&session.View.Phase!=SupplyPhase.Flight;
+        private void RefreshArchive(SupplyView v,SupplyPawn p,bool mine){
+            bool visible=mine&&ArchiveBoard&&v.Phase!=SupplyPhase.Minigame&&v.Phase!=SupplyPhase.Flight;
+            archiveShelf.gameObject.SetActive(visible&&MayShowArchive());
+            for(int i=0;i<3;i++){
+                bool have=visible&&(p.ArchiveKinds&(1<<i))!=0;
+                archiveSlots[i].color=have?Color.Lerp(Ink,ArchiveColors[i],.17f):(Color)new Color32(39,52,55,255);
+                archiveGlyphs[i].color=have?ArchiveColors[i]:(Color)new Color32(129,148,148,255);
+                archiveChecks[i].enabled=have;
+            }
+        }
+        private string WeatherTip(){
+            if(!ArchiveBoard)return TideTip();
+            int current=session.View.Round;
+            string conditions=SupplyRoomRules.RainRound(current)?
+                "Mưa: đóng hai lối tắt thấp. Đường vòng vẫn mở.":"Trời khô: đi được cả hai lối tắt thấp.";
+            return conditions+"\nVòng sau: "+(current>=session.View.RoundLimit?"kết thúc trận.":SupplyRoomRules.RainRound(current+1)?"mưa.":"trời khô.");
+        }
+        private string ArchiveDescription(int i){
+            string place=PlaceAt(i);
+            int archive=SupplyRoomRules.ArchiveAt(i);
+            string path=(i==12||i==34)?(SupplyRoomRules.RainRound(session.View.Round)?"\nMưa: lối tắt đóng.":"\nLối tắt mở."):"";
+            if(archive!=0)return place+" · "+ArchiveLabel(archive)+(path==""?". Dừng đúng ô để nhận thẻ còn thiếu.":path);
+            if(session.View.Tile(i)==SupplyTile.Delivery)return place+" · Nộp đủ ba thẻ để trưng bày một album."+path;
+            return place+(path==""?" · Đường đi.":path);
+        }
         private bool RiverBoard=>session.View.MapId==SupplyRoomRules.BachDangMap&&!session.View.MiniOnly;
         private static int[] RouteOptions(SupplyView v)=>SupplyRoomRules.Next(v.MapId,v.Players[v.Active].Node,v.Round);
         private static string CrateList(int mask)
@@ -53,6 +111,7 @@ namespace Saban.UI
         }
         private string PlaceAt(int node)
         {
+            if(ArchiveBoard)return SupplyGeometry.District(session.View.MapId,node);
             if(!RiverBoard)return Places[node];
             return node switch{
                 0=>"Bến xuất phát",15=>"Đầu cầu",13 or 18=>"Bến đò",33 or 46=>"Bãi cạn",
@@ -66,6 +125,7 @@ namespace Saban.UI
         {
             var v=session.View;
             if(v.MiniOnly)return "Cộng điểm sau mỗi minigame.";
+            if(ArchiveBoard)return "Dừng ở quầy để lấy ảnh, ký họa và bưu thiếp. Nộp đủ bộ tại bàn trưng bày.\nNhiều album nhất thắng. Nếu hòa, so số thẻ còn lại.";
             if(!RiverBoard)return $"Đã giao {v.Delivered}/{v.Goal} bao gạo.";
             return "Cùng đưa 3 loại hàng đến chợ. Mỗi loại chỉ tính một lần.\n"+
                 (v.DeliveredKinds==7?"Đã giao đủ!":"Còn thiếu: "+CrateList(7&~v.DeliveredKinds)+".");
@@ -76,7 +136,7 @@ namespace Saban.UI
             tideBadge.GetComponent<Image>().raycastTarget=true;
             tideIcon=UiKit.Icon(tideBadge,GearSprite(23),Paper,9,3,26);
             tideLabel=Text(tideBadge,"",15,Paper,36,0,108,32,true,TextAlignmentOptions.Center);
-            Tip(tideBadge,TideTip);
+            Tip(tideBadge,WeatherTip);
             tideBadge.gameObject.SetActive(false);
             marketStatus=UiKit.Box("Public market goals",rank,8,0,186,29);
             for(int i=0;i<3;i++){
@@ -92,7 +152,15 @@ namespace Saban.UI
         private void ShowRiverHud(SupplyView v,float rowBar)
         {
             bool show=RiverBoard&&v.Phase!=SupplyPhase.Minigame;
-            tideBadge.gameObject.SetActive(show&&v.Phase!=SupplyPhase.Finished);
+            bool archive=ArchiveBoard&&v.Phase!=SupplyPhase.Minigame;
+            albumSymbol.gameObject.SetActive(ArchiveBoard);
+            tideBadge.gameObject.SetActive((show||archive)&&v.Phase!=SupplyPhase.Finished);
+            if(archive){
+                bool rain=SupplyRoomRules.RainRound(v.Round);
+                tideLabel.text=rain?"Trời mưa":"Trời khô";
+                tideIcon.sprite=GearSprite(rain?27:26);
+                tideIcon.color=tideLabel.color=rain?new Color32(147,224,248,255):new Color32(255,209,130,255);
+            }
             marketStatus.gameObject.SetActive(show);
             rank.sizeDelta=new Vector2(202,rowBar+(show?33:2));
             if(!show)return;
@@ -117,6 +185,7 @@ namespace Saban.UI
         private CanvasGroup inventoryGroup;
         private void BuildItemsUI(RectTransform dock){
             BuildRiverHud();
+            BuildArchiveShelf();
             inventory=Panel(boardLayer,"Private inventory",687,827,226,47,new Color32(20,31,24,231));
             inventoryGroup=inventory.gameObject.AddComponent<CanvasGroup>();
             for(int i=0;i<5;i++){
@@ -269,9 +338,10 @@ namespace Saban.UI
             bool hasGift=mine&&p.Gifts.Length>0;
             bool opening=action&&p.HasBox&&boxKey==key;
             primary.Root.SetActive(action&&(taking||giving));
-            primaryIcon.sprite=GearSprite(giving?15:14);
+            primaryIcon.sprite=GearSprite(ArchiveBoard?31:giving?15:14);
             boxConfirm.gameObject.SetActive(opening);
-            bool showGear=mine&&v.Phase!=SupplyPhase.Minigame&&v.Phase!=SupplyPhase.Flight;
+            RefreshArchive(v,p,mine);
+            bool showGear=mine&&!ArchiveBoard&&v.Phase!=SupplyPhase.Minigame&&v.Phase!=SupplyPhase.Flight;
             inventory.gameObject.SetActive(showGear);
             healthBar.gameObject.SetActive(showGear);
             if(showGear){
@@ -296,9 +366,9 @@ namespace Saban.UI
                 inventory.sizeDelta=new Vector2(w,47);
                 inventory.anchoredPosition=new Vector2((Width-w)*.5f,-827);
             }
-            bool choice=action&&(taking||giving||hasOffer||hasItem||p.HasBox||hasGift||IsRewardTurn());
+            bool choice=action&&!ArchiveBoard&&(taking||giving||hasOffer||hasItem||p.HasBox||hasGift||IsRewardTurn());
             pass.Root.SetActive(choice);
-            if(action&&!choice)hint=PlaceAt(p.Node)+" · Tự kết thúc lượt.";
+            if(action&&!choice)hint=ArchiveBoard&&giving?"Nộp trọn bộ tại bàn trưng bày.":PlaceAt(p.Node)+" · Tự kết thúc lượt.";
 
             flightPanel.gameObject.SetActive(mine&&v.Phase==SupplyPhase.Flight);
             folkPanel.gameObject.SetActive(v.Phase==SupplyPhase.Minigame&&v.RuntimeFolk&&!handoff.gameObject.activeSelf);
@@ -307,7 +377,7 @@ namespace Saban.UI
         }
 
         private readonly List<(RectTransform rect,Func<string> text)> hoverTips=new();
-        private readonly Sprite[] gearSprites=new Sprite[26];
+        private readonly Sprite[] gearSprites=new Sprite[32];
         private RectTransform tooltip;
         private Vector2? proofPointer;
         private TMP_Text tooltipText;
@@ -413,6 +483,42 @@ namespace Saban.UI
                     Line(-.31f,tip-.29f*sign,0,tip,.08f);Line(0,tip,.31f,tip-.29f*sign,.08f);
                     break;
                 }
+                case 26: // Sun
+                    Ring(0,0,.37f,.077f);
+                    for(int j=0;j<8;j++){
+                        float xDir=Mathf.Cos(j*Mathf.PI*.25f),yDir=Mathf.Sin(j*Mathf.PI*.25f);
+                        Line(xDir*.60f,yDir*.60f,xDir*.83f,yDir*.83f,.072f);
+                    }
+                    break;
+                case 27: // Rain cloud
+                    Line(-.62f,.02f,.61f,.02f);Line(.61f,.02f,.76f,.24f);
+                    Line(.76f,.24f,.68f,.45f);Line(.68f,.45f,.38f,.49f);
+                    Line(.38f,.49f,.21f,.72f);Line(.21f,.72f,-.11f,.75f);
+                    Line(-.11f,.75f,-.31f,.48f);Line(-.31f,.48f,-.60f,.45f);
+                    Line(-.60f,.45f,-.77f,.25f);Line(-.77f,.25f,-.62f,.02f);
+                    for(int j=-1;j<=1;j++)Line(j*.45f+.10f,-.24f,j*.45f-.1f,-.66f,.077f);
+                    break;
+                case 28: // Photograph
+                    Quad(-.74f,-.58f,1.48f,1.16f);
+                    Ring(.37f,.28f,.09f,.06f);
+                    Line(-.68f,-.31f,-.28f,.15f);Line(-.28f,.15f,.03f,-.14f);
+                    Line(.03f,-.14f,.28f,.01f);Line(.28f,.01f,.69f,-.34f);break;
+                case 29: // Sketch
+                    Line(-.68f,-.62f,-.55f,-.15f);Line(-.55f,-.15f,.39f,.78f);
+                    Line(.39f,.78f,.71f,.46f);Line(.71f,.46f,-.21f,-.49f);
+                    Line(-.21f,-.49f,-.68f,-.62f);Line(.17f,.55f,.49f,.23f);
+                    Line(-.12f,-.68f,.69f,-.68f);break;
+                case 30: // Stamped postcard
+                    Quad(-.79f,-.54f,1.58f,1.08f);Line(.03f,-.34f,.03f,.34f);
+                    Quad(.30f,.06f,.27f,.27f);Line(-.56f,.20f,-.22f,.20f);
+                    Line(-.56f,-.09f,-.28f,-.09f);Line(.24f,-.28f,.59f,-.28f);break;
+                case 31: // Open album
+                    for(int sign=-1;sign<=1;sign+=2){
+                        Line(0,-.62f,.39f*sign,-.48f);Line(.39f*sign,-.48f,.77f*sign,-.48f);
+                        Line(.77f*sign,-.48f,.77f*sign,.57f);Line(.77f*sign,.57f,.38f*sign,.57f);
+                        Line(.38f*sign,.57f,0,.42f);Line(.23f*sign,.19f,.55f*sign,.28f,.048f);
+                    }
+                    Line(0,.42f,0,-.62f);break;
                 case 25:
                     Quad(-.71f,-.62f,1.42f,1.24f);Line(-.65f,.56f,.65f,-.56f);
                     Line(-.65f,-.56f,.65f,.56f);break;
@@ -464,6 +570,7 @@ namespace Saban.UI
         private string TileDescription(int i)
         {
             var v=session.View;
+            if(ArchiveBoard)return ArchiveDescription(i);
             if(RiverBoard){
                 int kind=SupplyRoomRules.CrateAt(i);
                 string gate="";
@@ -487,6 +594,7 @@ namespace Saban.UI
         }
         private void UpdateTooltip(Camera camera){
             bool show=boardWorld?.Exploring!=true;
+            if(ArchiveBoard)archiveShelf.gameObject.SetActive(MayShowArchive());
             inventoryGroup.alpha=show?1:0;
             inventoryGroup.blocksRaycasts=inventoryGroup.interactable=show;
             if(proofPointer.HasValue){UpdateTooltipAt(camera,proofPointer.Value);return;}

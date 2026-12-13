@@ -77,7 +77,8 @@ namespace Saban.UI
                 Vector2 tangent=road.Sample(Mathf.Min(1,t+.065f))-road.Sample(Mathf.Max(0,t-.025f));
                 facing=new Vector3(tangent.x,0,tangent.y);
                 Vector3 lane=Vector3.Lerp(from[i]-World(start,0),to[i]-World(end,0),t);
-                if(visualMap!=SupplyRoomRules.BachDangMap && Mathf.Abs(d.y-18)<1.1f&&Mathf.Abs(d.x-28)<3.2f)lane.z*=.54f;
+                if(Gallery)lane*=1-.40f*Mathf.Sin(t*Mathf.PI);
+                else if(visualMap!=SupplyRoomRules.BachDangMap && Mathf.Abs(d.y-18)<1.1f&&Mathf.Abs(d.x-28)<3.2f)lane.z*=.54f;
                 // Blend off the start lip and back onto the destination lip only near either end.
                 Vector2 shifted=d+new Vector2(lane.x,lane.z);
                 float liftA=from[i].y-World(new Vector2(from[i].x,from[i].z),0).y;

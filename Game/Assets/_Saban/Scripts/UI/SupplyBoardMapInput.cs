@@ -27,7 +27,7 @@ namespace Saban.UI
             if(trace.Length==0)return "";
             int last=trace[trace.Length-1];
             string option=nextChoice?$"Tới ngã rẽ sau {trace.Length} bước":$"Dừng: {TileDescription(last)}";
-            string heading=RiverBoard?PlaceAt(node):$"{SupplyGeometry.District(v.MapId,node)} · {Places[node]}";
+            string heading=RiverBoard||ArchiveBoard?PlaceAt(node):$"{SupplyGeometry.District(v.MapId,node)} · {Places[node]}";
             return heading+"\n"+option+tail;
         }
 
@@ -81,6 +81,7 @@ namespace Saban.UI
         private string ActionDescription(){
             if(!session.LocalTurn)return "";
             var p=OwnPawn();
+            if(ArchiveBoard)return "Nộp trọn bộ tại bàn trưng bày · +1 album";
             if(RiverBoard)return session.View.Tile(p.Node)==SupplyTile.Delivery?
                 "Gửi về chợ: "+CrateList(p.CargoKinds&~session.View.DeliveredKinds):
                 "Nhận kiện: "+CrateList(SupplyRoomRules.CrateAt(p.Node));
@@ -138,8 +139,12 @@ namespace Saban.UI
             bool pointingAction=controls&&!session.ShowingRoll&&aimMask==0&&boxKey<0&&(rollHere||rewardHere||
                 (primary.Root.activeSelf&&session.View.Phase==SupplyPhase.Action));
             if(pointingAction&&MapPoint(camera,boardWorld.PawnPoint(session.View.Active,1.75f),out var actionAt)){
+                // Align the clickable action above the hat, or beside it near the top edge.
+                if(MapPoint(camera,boardWorld.PawnPoint(session.View.Active,2.75f),out var crown)&&crown.y>58)
+                    actionAt=new Vector2(crown.x,crown.y-26);
+                else actionAt.x+=actionAt.x>Width*.5f?-72:72;
                 worldAction.Root.SetActive(true);
-                worldAction.Rect.anchoredPosition=new Vector2(actionAt.x-18,-actionAt.y+12);
+                worldAction.Rect.anchoredPosition=new Vector2(actionAt.x-18,-actionAt.y+18);
                 worldActionImage.sprite=rollHere?GearSprite(10):rewardHere?GearSprite(21):primaryIcon.sprite;
             }else worldAction.Root.SetActive(false);
             for(int i=0;i<mapActions.Length;i++){
@@ -147,6 +152,18 @@ namespace Saban.UI
                 if(!a.Root.activeSelf)continue;
                 Vector2 at=default;
                 bool on=controls&&MapPoint(camera,boardWorld.Marker(i)+Vector3.up*.45f,out at);
+                if(on){
+                    // Keep a destination clickable even when another pawn occupies it.
+                    var v=session.View;
+                    bool slide=false;
+                    for(int seat=0;seat<v.Players.Length;seat++){
+                        if(seat==v.Active||v.Players[seat].Node!=i)continue;
+                        if(MapPoint(camera,boardWorld.PawnPoint(seat,2.75f),out var head)&&head.y>58)
+                            at.y=Mathf.Min(at.y,head.y-22);
+                        else slide=true;
+                    }
+                    if(slide)at.x+=at.x>Width*.5f?-72:72;
+                }
                 a.Rect.localScale=on?Vector3.one:Vector3.zero;
                 if(on)a.Rect.anchoredPosition=new Vector2(at.x-16,-at.y+17);
             }

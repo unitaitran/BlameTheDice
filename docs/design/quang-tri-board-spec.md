@@ -38,3 +38,9 @@ Host-owned state changes only at the start of a round. Default: rounds 3, 6, 9�
 3. Player at 24 with a full set and one pip can go to 46 and Deposit once, or move to 25 and receive no duplicate. Player with one extra pip via 46 does not Deposit just for crossing it. Inventory remains private to same player; observers see set count only.
 4. Playtest eight rounds with 2/4/6 players: mock representative scripted route scoring, then target most live players completing a set. If not, tune kiosk placement rather than add free rewards. Report route-use rates; if a branch's take rate is below 15% or above 85% over 20 relevant visits, inspect preview clarity and destination balance before adjusting nodes.
 5. Each route line follows a legible environmental path at desktop size. Four distinct districts with no floating discs or scenery cutting across travel; six departures do not appear to rejoin at the next junction. Each point on both low shortcuts has a visible adjoining playable or closed approach, not intersecting building or deep water. UI accepts keyboard route navigation and equivalent mouse selection without always-on descriptions.
+
+## Prototype Unity
+
+The live layout uses the same fictional districts and 60 node centers as the data draft but replaces the draft's long diagonal paths. Live shortcuts: 4→11, 12→20, 24→31, 34→42, 44→51 and 52→59. Only 12→20 and 34→42 close in rain (rounds 3, 6 and 9); the raised clockwise ring stays open. The live per-node placements are in `Game/Assets/_Saban/Scripts/Core/QuangTriBoard.cs`.
+
+Get a copy by stopping on an archive space; simply passing it doesn't grant one. Keep the three types private. One copy of each makes a set, which is scored only at an exhibit desk. Unsubmitted copies break ties on submitted sets. Minigames set the next turn order; there are no attack items or playable combat around the exhibits.
