@@ -90,10 +90,10 @@ namespace Saban.UI
             scaler.referenceResolution=new Vector2(Width,Height);scaler.screenMatchMode=CanvasScaler.ScreenMatchMode.Expand;
             frame.gameObject.AddComponent<GraphicRaycaster>();
             stage=UiKit.Rect("Stage",frame);stage.anchorMin=stage.anchorMax=stage.pivot=new Vector2(.5f,.5f);stage.sizeDelta=new Vector2(Width,Height);
-            BuildMap();BuildMenu();BuildControls();BuildMatchSettings();SetupSpace();
+            var args=Environment.GetCommandLineArgs();
+            BuildMap();BuildMenu();BuildControls();BuildMatchSettings();BuildFirstCue(args);SetupSpace();
             session.Changed+=Refresh;
             Refresh();
-            var args=Environment.GetCommandLineArgs();
             int proof=Array.IndexOf(args,"-supply-proof");
             if(!args.Contains("-supply-banner-proof"))StartCoroutine(CaptureHomeBanner());
             if(proof>=0 && proof+1<args.Length)StartCoroutine(Proof(args[proof+1],args.Contains("-supply-menu-proof")));
@@ -240,6 +240,7 @@ namespace Saban.UI
             if(!session.LocalTurn)return;
             var v=session.View;
             if(!v.MiniOnly)boardWorld?.PreviewMove(move,arg,v.Active);
+            TrackFirstAction(move);
             session.Act(move,arg);
         }
 
@@ -270,6 +271,7 @@ namespace Saban.UI
         }
         private void Refresh(){
             var v=session.View;
+            SyncFirstAction(v);
             bool live=v.Phase!=SupplyPhase.Lobby;
             menu.gameObject.SetActive(!live);play.gameObject.SetActive(live);
             UpdateRoomPages(live);
@@ -387,6 +389,7 @@ namespace Saban.UI
             }else rollResult.gameObject.SetActive(false);
             DirectInput(camera);
             UpdateTooltip(camera);
+            PaintFirstCue();
         }
 
         private void UpdateLandmarks(Camera camera){
@@ -514,7 +517,11 @@ namespace Saban.UI
             var args=Environment.GetCommandLineArgs();
             int proofHistory=Array.IndexOf(args,"-supply-history-proof");
             int logistics=Array.IndexOf(args,"-supply-logistics-proof");
-            if(args.Contains("-supply-banner-proof")){
+            int cueArg=Array.IndexOf(args,"-supply-first-turn-proof");
+            if(cueArg>=0){
+                yield return FirstTurnProof(cueArg+1<args.Length?args[cueArg+1]:"roll");
+                if(!firstCueProofPassed){Application.Quit(147);yield break;}
+            }else if(args.Contains("-supply-banner-proof")){
                 boardWorld?.StageCoverArt();canvas.enabled=false;
                 yield return new WaitForSecondsRealtime(1f);
             }else if(args.Contains("-supply-eight-lobby-proof")||args.Contains("-supply-eight-mini-proof")){

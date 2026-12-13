@@ -43,7 +43,7 @@ namespace Saban.Networking
 
         public bool SubmitParallelMini(int arg)
         {
-            if (!ParallelMiniTurn || arg < 0 || arg > 3) return false;
+            if (!ParallelMiniTurn || leavePending || arg < 0 || arg > 3) return false;
             var perspective = MiniPerspective;
             if (sentMiniId != perspective.MiniId)
             {
@@ -58,10 +58,12 @@ namespace Saban.Networking
                 return true;
             }
             if (!online || !manager.IsConnectedClient || !registered) return false;
-            using var writer = new FastBufferWriter(12, Allocator.Temp);
+            if(secureMode&&connectionEpoch==0)return false;
+            using var writer = new FastBufferWriter(secureMode?28:12, Allocator.Temp);
             writer.WriteValueSafe(sentMiniId);
             writer.WriteValueSafe(sequence);
             writer.WriteValueSafe(arg);
+            WriteIntentLease(writer);
             manager.CustomMessagingManager.SendNamedMessage(ParallelIntent, NetworkManager.ServerClientId, writer, NetworkDelivery.ReliableSequenced);
             return true;
         }
@@ -69,13 +71,13 @@ namespace Saban.Networking
         private void OnParallelIntent(ulong sender, FastBufferReader reader)
         {
             if (!IsHost || game == null || !View.ParallelMini ||
-                View.Phase != SupplyPhase.Minigame || reader.Length - reader.Position != 12) return;
-            int seat = playerIds.IndexOf(sender);
-            if (seat < 0 || seat >= View.Players.Length || !View.Players[seat].Human) return;
+                View.Phase != SupplyPhase.Minigame || reader.Length - reader.Position != (secureMode?28:12)) return;
             reader.ReadValueSafe(out int miniId);
             reader.ReadValueSafe(out int sequence);
             reader.ReadValueSafe(out int arg);
             if (miniId != View.MiniId || sequence < 0 || arg < 0 || arg > 3) return;
+            if(!ValidateIntentLease(sender,reader,(ulong)miniId,(ulong)View.MiniId,out int seat)||
+                seat<0||seat>=View.Players.Length||!View.Players[seat].Human)return;
             if (!game.PressParallel(seat, miniId, sequence, arg, MatchClock)) return;
             TraceParallel(seat, miniId);
         }

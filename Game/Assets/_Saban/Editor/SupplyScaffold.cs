@@ -55,12 +55,13 @@ namespace Saban.Editor
                 throw new ArgumentException("Provide a new versioned Windows Mono folder.");
             Create();
             Directory.CreateDirectory(folder);
+            bool development=Array.IndexOf(a,"-saban-development")>=0;
             var result=BuildPipeline.BuildPlayer(new BuildPlayerOptions{
-                scenes=new[]{Scene},locationPathName=path,target=BuildTarget.StandaloneWindows64,options=BuildOptions.StrictMode});
+                scenes=new[]{Scene},locationPathName=path,target=BuildTarget.StandaloneWindows64,options=BuildOptions.StrictMode|(development?BuildOptions.Development:BuildOptions.None)});
             if(result.summary.result!=BuildResult.Succeeded||!File.Exists(path))throw new InvalidOperationException("Supply build failed.");
             File.WriteAllText(Path.Combine(folder,"build-info.json"),JsonUtility.ToJson(new Meta {
                 title="Blame the Dice!",englishTitle="Blame the Dice!",vietnameseTitle="Gieo Xong Tính",mode="SupplyBoard",edition="CuChi-Spotlight-Cutaway",editor=Application.unityVersion,target="StandaloneWindows64",
-                backend="Mono",utc=DateTime.UtcNow.ToString("O"),development=false},true));
+                backend="Mono",utc=DateTime.UtcNow.ToString("O"),development=development},true));
             Debug.Log("[Supply Build] PASS "+result.summary.totalSize);
         }
     }

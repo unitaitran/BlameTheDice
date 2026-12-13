@@ -5,6 +5,7 @@ using System.Text;
 using Saban.Core;
 using Unity.Collections;
 using Unity.Netcode;
+using Unity.Netcode.Transports.UTP;
 using UnityEngine;
 
 namespace Saban.Networking
@@ -31,14 +32,14 @@ namespace Saban.Networking
         public bool IsHost=>online && manager.IsHost;
         public bool Hotseat {get;private set;}
         public bool MayStart=>IsHost && RoomSeats.Length>=2 && RoomSeats.Length<=Rules.Capacity && RoomSeats.All(x=>x.Ready) && View.Phase==SupplyPhase.Lobby;
-        public int Seated=>IsHost?manager.ConnectedClientsIds.Count:names.Count;
+        public int Seated=>IsHost&&!secureMode?manager.ConnectedClientsIds.Count:names.Count;
         public event Action Changed;
 
         private void Awake(){
             manager=GetComponent<NetworkManager>();
             var transport=GetComponent<NetworkTransport>() ?? DirectIpConnectionProvider.CreateTransport(gameObject);
             manager.NetworkConfig=new NetworkConfig {
-                NetworkTransport=transport, EnableSceneManagement=false, ConnectionApproval=true, ProtocolVersion=131
+                NetworkTransport=transport, EnableSceneManagement=false, ConnectionApproval=true, ProtocolVersion=132
             };
             connection=new DirectIpConnectionProvider(manager,transport);
             manager.ConnectionApprovalCallback=Approve;
@@ -50,6 +51,8 @@ namespace Saban.Networking
             if(!connection.TryConfigure(host,host?"127.0.0.1":address,port)){
                 Status="Kiểm tra địa chỉ IPv4 và cổng.";Changed?.Invoke();return false;
             }
+            if(manager.NetworkConfig.NetworkTransport is UnityTransport transport)transport.UseEncryption=false;
+            ResetReconnect(false);
             names.Clear();playerIds.Clear();ResetRoom();game=null;View=new SupplyView();LocalPlayer=-1;Hotseat=false;
             lastGuestConnected=false;lastPublished=-1;
             name=CleanName(name);
@@ -77,12 +80,18 @@ namespace Saban.Networking
             manager.CustomMessagingManager.RegisterNamedMessageHandler(State,OnState);
             manager.CustomMessagingManager.RegisterNamedMessageHandler(LobbyIntent,OnLobbyIntent);
             manager.CustomMessagingManager.RegisterNamedMessageHandler(ParallelIntent,OnParallelIntent);
+            RegisterResume();
             registered=true;
         }
         private void Approve(NetworkManager.ConnectionApprovalRequest request,NetworkManager.ConnectionApprovalResponse response){
             response.CreatePlayerObject=false;response.Pending=false;
             ulong id=request.ClientNetworkId;
             if(id==NetworkManager.ServerClientId){response.Approved=true;return;}
+            if(secureMode){
+                response.Approved=ApproveSecure(id,request.Payload);
+                if(!response.Approved)response.Reason="Phòng không nhận kết nối này.";
+                return;
+            }
             if(game!=null||names.Count>=Rules.Capacity||request.Payload==null||request.Payload.Length>72){
                 response.Approved=false;response.Reason=game!=null?"Trận đang diễn ra.":"Phòng đủ người hoặc tên không hợp lệ.";return;
             }
@@ -93,7 +102,7 @@ namespace Saban.Networking
         private void Connected(ulong id){
             Debug.Log($"[Supply LAN] Connected id={id} server={manager.IsServer}");
             if(!manager.IsServer){
-                if(id==manager.LocalClientId){lastGuestConnected=true;Status="Đã vào phòng. Chờ chủ phòng bắt đầu.";Changed?.Invoke();}
+                if(id==manager.LocalClientId){if(BeginClientResume())return;lastGuestConnected=true;Status="Đã vào phòng. Chờ chủ phòng bắt đầu.";Changed?.Invoke();}
                 return;
             }
             Publish(true);
@@ -102,23 +111,25 @@ namespace Saban.Networking
             if(resetting||!online)return;
             if(!manager.IsServer || id==NetworkManager.ServerClientId){
                 string reason=manager.DisconnectReason;
-                ResetLocal(string.IsNullOrWhiteSpace(reason)?(lastGuestConnected?"Chủ phòng đã rời.":"Không kết nối được với chủ phòng."):reason);
+                if(leavePending){ResetLocal("");return;}
+                PreserveGuestLease();
+                bool saved=localResumeUntil>ResumeClock&&!string.IsNullOrEmpty(clientTicket.Secret);
+                ResetLocal(saved?"Mất kết nối. Có thể vào lại chỗ cũ.":string.IsNullOrWhiteSpace(reason)?
+                    (lastGuestConnected?"Chủ phòng đã rời.":"Không kết nối được với chủ phòng."):reason,saved);
                 return;
             }
-            names.Remove(id);avatar.Remove(id);ready.Remove(id);
-            int slot=playerIds.IndexOf(id);
-            if(game!=null && slot>=0) game.View.Players[slot].Human=false;
+            if(pendingResume.Remove(id))return;
+            IsolateSeat(id,false);
             Publish(true);
         }
         public void Leave(){
-            resetting=true;
-            if(manager.IsListening)manager.Shutdown();
-            resetting=false;
-            ResetLocal("");
+            if(leavePending||StartLeaveHandshake())return;
+            CompleteLeave();
         }
-        private void ResetLocal(string message){
-            online=false; Hotseat=false; registered=false; names.Clear();playerIds.Clear();game=null;
-            ResetRoom();View=new SupplyView();LocalPlayer=-1; Status=message;Changed?.Invoke();
+        private void ResetLocal(string message,bool preserveResume=false){
+            ResetReconnect(preserveResume);
+            online=false;Hotseat=false;registered=false;names.Clear();playerIds.Clear();game=null;
+            ResetRoom();View=new SupplyView();LocalPlayer=-1;Status=message;Changed?.Invoke();
         }
         public void Practice(string localName,int count,bool hotseat,SupplyRoomRules rules=null,int chosen=-1){
             if(online||manager.ShutdownInProgress)return;
@@ -135,6 +146,9 @@ namespace Saban.Networking
             if(playerIds.Count<2||playerIds.Count>Rules.Capacity)return;
             var list=playerIds.Select(id=>names[id]).ToArray();
             var humans=Enumerable.Repeat(true,list.Length).ToArray();
+            if(!IssueReconnectTickets()){
+                playerIds.Clear();ReconnectStatus("Không cấp được chỗ bảo mật. Thử lại.");return;
+            }
             LocalPlayer=playerIds.IndexOf(manager.LocalClientId);
             NewGame(list,humans,Rules,RoomSeats.Select(x=>x.Character).ToArray());
             Debug.Log($"[Supply LAN] Start players={list.Length}");
@@ -283,21 +297,24 @@ namespace Saban.Networking
         }
 
         public void Act(SupplyMove move,int arg=0){
-            if(View.ParallelMini||!LocalTurn||ShowingRoll)return;
+            if(View.ParallelMini||!LocalTurn||ShowingRoll||leavePending)return;
             if(game!=null){
                 if(Dispatch(Hotseat?View.Active:LocalPlayer,move,arg)){Schedule();Publish();}
                 return;
             }
             if(!online||!manager.IsConnectedClient||!registered)return;
-            using var writer=new FastBufferWriter(12,Allocator.Temp);
+            if(secureMode&&connectionEpoch==0)return;
+            using var writer=new FastBufferWriter(secureMode?28:12,Allocator.Temp);
             writer.WriteValueSafe((int)move);writer.WriteValueSafe(arg);writer.WriteValueSafe(View.Revision);
-            manager.CustomMessagingManager.SendNamedMessage(Intent,NetworkManager.ServerClientId,writer);
+            WriteIntentLease(writer);
+            manager.CustomMessagingManager.SendNamedMessage(Intent,NetworkManager.ServerClientId,writer,NetworkDelivery.ReliableSequenced);
         }
         private void OnIntent(ulong id,FastBufferReader reader){
-            if(!manager.IsServer || game==null || View.ParallelMini || reader.Length-reader.Position!=12)return;
+            if(!manager.IsServer||game==null||View.ParallelMini||reader.Length-reader.Position!=(secureMode?28:12))return;
             reader.ReadValueSafe(out int move);reader.ReadValueSafe(out int arg);reader.ReadValueSafe(out int version);
-            int player=playerIds.IndexOf(id);
-            if(version!=View.Revision || player<0 || move<0 || move>(int)SupplyMove.ClaimGift || !View.Players[player].Human)return;
+            if(move<0||move>(int)SupplyMove.ClaimGift||version!=View.Revision||
+                !ValidateIntentLease(id,reader,(ulong)version,(ulong)View.Revision,out int player)||
+                player<0||player>=View.Players.Length||!View.Players[player].Human)return;
             if(Dispatch(player,(SupplyMove)move,arg)){
                 if(Trace && (SupplyMove)move==SupplyMove.MiniPress)Debug.Log($"[Supply LAN] Minigame input seat={player}");
                 if(Trace && (SupplyMove)move==SupplyMove.Roll)Debug.Log($"[Supply LAN] received roll seat={player} round={View.Round}");
@@ -311,7 +328,8 @@ namespace Saban.Networking
             if(online&&manager.IsServer&&registered){
                 foreach(ulong id in manager.ConnectedClientsIds){
                     if(id==manager.LocalClientId)continue;
-                    int seat=playerIds.IndexOf(id);
+                    int seat=ConnectedSeat(id);
+                    if(secureMode&&(!names.ContainsKey(id)||(game!=null&&seat<0)))continue;
                     var packet=new Payload{Seat=seat,Counting=names.Count,View=game!=null?game.ViewFor(seat):View,Rules=Rules,Seats=RoomSeats};
                     using var writer=new FastBufferWriter(8192,Allocator.Temp);
                     writer.WriteValueSafe(JsonUtility.ToJson(packet));
@@ -322,11 +340,13 @@ namespace Saban.Networking
         }
         [Serializable] private sealed class Payload{public int Seat,Counting;public SupplyView View;public SupplyRoomRules Rules;public SupplyRoomSeat[] Seats;}
         private void OnState(ulong id,FastBufferReader reader){
-            if(manager.IsServer||id!=NetworkManager.ServerClientId||reader.Length-reader.Position<4||reader.Length-reader.Position>8192)return;
+            if(manager.IsServer||tryingResume||leavePending||id!=NetworkManager.ServerClientId||reader.Length-reader.Position<4||reader.Length-reader.Position>8192)return;
             reader.ReadValueSafe(out string raw);
             Payload packet;
             try{packet=JsonUtility.FromJson<Payload>(raw);}catch(ArgumentException){return;}
             if(packet?.View==null||packet.View.Players==null)return;
+            if(secureMode&&packet.View.Phase!=SupplyPhase.Lobby&&
+                (connectionEpoch==0||packet.Seat!=clientTicket.Seat))return;
             var receivedRules=(packet.Rules??new SupplyRoomRules()).Copy();
             int capacity=receivedRules.Capacity;
             if(packet.View.Players.Length>capacity||(packet.Seats?.Length??0)>capacity||
@@ -368,6 +388,7 @@ namespace Saban.Networking
             deadline=now+28;
         }
         private void Update(){
+            TickReconnect();
             if(game==null||!(!online||manager.IsServer))return;
             if(View.Phase==SupplyPhase.Lobby||View.Phase==SupplyPhase.Finished)return;
             if(View.ParallelMini){
