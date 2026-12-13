@@ -7,6 +7,8 @@ namespace Saban.Core
     {
         public const int CharacterCount=6,MapCount=3,MinRounds=3,MaxRounds=10;
         public const int BachDangMap=2;
+        public const int BoardCapacity=6, MiniCapacity=8;
+        public int Capacity=>MiniOnly?MiniCapacity:BoardCapacity;
         public static bool TideHigh(int round)=>BachDangBoard.High(round);
         public static int[] Next(int map,int node,int round)=>map==BachDangMap?BachDangBoard.Next(node,round):SupplyMap.Next[node];
         public static int[] AllNext(int map,int node)=>map==BachDangMap?BachDangBoard.AllNext(node):SupplyMap.Next[node];

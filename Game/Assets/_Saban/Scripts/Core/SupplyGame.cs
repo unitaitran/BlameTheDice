@@ -30,6 +30,10 @@ namespace Saban.Core
         public int MapId,RoundLimit=10,DeliveredKinds;
         public int[] Next(int node)=>SupplyRoomRules.Next(MapId,node,Round);
         public bool MiniOnly,RuntimeFolk;
+        public bool ParallelMini,MiniHasChallenge;
+        public int MiniId,MiniGoatGate=-1,MiniInputSequence=-1;
+        public double MiniDeadline=-1;
+        public FolkSeatStatus[] MiniSeatStatuses=Array.Empty<FolkSeatStatus>();
         public int MiniStep,MiniPoints;
         public SupplyFolkKind FolkKind=>SupplyFolkRules.ForRound(Round);
         public double CurrentMiniDuration=>RuntimeFolk?SupplyFolkRules.Duration(FolkKind):SupplyGame.MiniDuration;
@@ -50,7 +54,7 @@ namespace Saban.Core
     public static class SupplyMap
     {
         public const int CellCount=60;
-        public const int MaxPlayers=6;
+        public const int MaxPlayers=SupplyRoomRules.BoardCapacity;
         public const int MaxHealth=4;
         public static readonly int[][] Next = {
             new[]{1},new[]{2},new[]{3,29},new[]{4},new[]{5,50},new[]{6},new[]{7},new[]{8},
@@ -85,6 +89,9 @@ namespace Saban.Core
         private readonly Func<int,int,int> draw;
         private readonly Random random;
         private int[] folkTurnOrder=Array.Empty<int>();
+        private FolkParallelRound parallelRound;
+        private int miniSerial,parallelState;
+        private double parallelResultUntil=-1;
         public SupplyView View { get; } = new SupplyView();
 
         public SupplyGame(int seed,Func<int> fixedDice=null,Func<int,int,int> fixedDraw=null){
@@ -93,14 +100,16 @@ namespace Saban.Core
             draw=fixedDraw??((a,b)=>random.Next(a,b));
         }
 
-        public void Start(string[] names,bool[] humans,SupplyRoomRules rules=null,int[] characters=null,bool folk=false){
-            if(names==null||humans==null||names.Length!=humans.Length||names.Length<2||names.Length>SupplyMap.MaxPlayers)
-                throw new ArgumentException("Match requires two to six players.");
+        public void Start(string[] names,bool[] humans,SupplyRoomRules rules=null,int[] characters=null,bool folk=false,bool parallel=false){
+            var options=(rules??new SupplyRoomRules()).Copy();
+            if(names==null||humans==null||names.Length!=humans.Length||names.Length<2||names.Length>options.Capacity)
+                throw new ArgumentException($"Match requires two to {options.Capacity} players.");
             var v=View;v.Players=new SupplyPawn[names.Length];
             folkTurnOrder=new int[names.Length];
             for(int i=0;i<folkTurnOrder.Length;i++)folkTurnOrder[i]=i;
-            var options=(rules??new SupplyRoomRules()).Copy();
             v.MapId=options.Map;v.RoundLimit=options.Rounds;v.MiniOnly=options.MiniOnly;v.RuntimeFolk=folk;v.MiniStep=v.MiniPoints=0;
+            v.ParallelMini=parallel&&folk&&options.MiniOnly;parallelRound=null;parallelResultUntil=-1;parallelState=0;
+            v.MiniId=0;v.MiniDeadline=-1;v.MiniSeatStatuses=Array.Empty<FolkSeatStatus>();
             for(int i=0;i<names.Length;i++){
                 string name=string.IsNullOrWhiteSpace(names[i])?$"Người {i+1}":names[i].Trim();
                 v.Players[i]=new SupplyPawn{Name=name.Length>18?name.Substring(0,18):name,Human=humans[i],
@@ -125,16 +134,25 @@ namespace Saban.Core
 
         public SupplyView ViewFor(int seat){
             var v=View;
-            bool see=seat>=0&&seat==v.Active&&seat<v.Players.Length&&v.Phase!=SupplyPhase.Lobby&&v.Phase!=SupplyPhase.Finished;
+            bool see=!v.ParallelMini&&seat>=0&&seat==v.Active&&seat<v.Players.Length&&v.Phase!=SupplyPhase.Lobby&&v.Phase!=SupplyPhase.Finished;
             var r=new SupplyView{
                 Phase=v.Phase,Active=v.Active,Round=v.Round,Roll=v.Roll,Left=v.Left,Delivered=v.Delivered,
                 MapId=v.MapId,DeliveredKinds=v.DeliveredKinds,RoundLimit=v.RoundLimit,MiniOnly=v.MiniOnly,RuntimeFolk=v.RuntimeFolk,RollSerial=v.RollSerial,RollUntil=v.RollUntil,Goal=v.Goal,LastFrom=v.LastFrom,LastTo=v.LastTo,Revision=v.Revision,Notice=v.Notice,GoalMet=v.GoalMet,
                 LandingSerial=v.LandingSerial,LandingNode=v.LandingNode,ForcedStop=v.ForcedStop,RescuePending=v.RescuePending,Traps=v.Traps,
                 FlightSerial=v.FlightSerial,FlightSeat=v.FlightSeat,FlightFrom=v.FlightFrom,FlightTo=v.FlightTo,
                 BurstSerial=v.BurstSerial,BurstNode=v.BurstNode,
+                ParallelMini=v.ParallelMini,MiniId=v.MiniId,MiniDeadline=v.MiniDeadline,MiniSeatStatuses=(FolkSeatStatus[])v.MiniSeatStatuses.Clone(),
                 MiniStart=v.MiniStart,MiniTarget=v.RuntimeFolk&&!see ? .5f : v.MiniTarget,MiniStep=see?v.MiniStep:0,MiniPoints=see?v.MiniPoints:0,MiniWinner=v.MiniWinner,MiniWinnerRound=v.MiniWinnerRound,
                 MiniScores=(int[])v.MiniScores.Clone(),MiniRanks=(int[])v.MiniRanks.Clone(),Players=new SupplyPawn[v.Players.Length]
             };
+            if(v.ParallelMini&&v.Phase==SupplyPhase.Minigame&&parallelRound!=null){
+                var own=parallelRound.SnapshotFor(seat).OwnChallenge;
+                if(own.HasValue){
+                    r.MiniHasChallenge=true;r.MiniTarget=own.Value.Seed;r.MiniStep=own.Value.Step;
+                    r.MiniInputSequence=own.Value.LastSequence;
+                    if(v.FolkKind==SupplyFolkKind.BlindmansBuff)r.MiniGoatGate=own.Value.GoatGate;
+                }
+            }
             if(see){r.PrivateTargetMask=Targets(seat);r.PrivatePull=GetPullPreview(seat);}
             for(int i=0;i<v.Players.Length;i++){
                 var p=v.Players[i];bool visible=see&&i==seat;
@@ -344,7 +362,12 @@ namespace Saban.Core
         private void StartMinigame(){
             var v=View;
             v.Active=0;v.Phase=SupplyPhase.Minigame;v.MiniStart=-1;v.MiniStep=v.MiniPoints=0;
-            v.MiniTarget=.38f+(float)random.NextDouble()*.28f;
+            if(v.ParallelMini){
+                parallelRound=null;parallelResultUntil=-1;parallelState=0;
+                v.MiniId=0;v.MiniDeadline=-1;v.MiniTarget=.5f;
+                v.MiniRanks=Array.Empty<int>();v.MiniSeatStatuses=new FolkSeatStatus[v.Players.Length];
+            }
+            else v.MiniTarget=.38f+(float)random.NextDouble()*.28f;
             v.MiniScores=new int[v.Players.Length];
             for(int i=0;i<v.MiniScores.Length;i++)v.MiniScores[i]=-1;
             if(v.RuntimeFolk)Stamp(SupplyFolkRules.DisplayName(v.FolkKind));
@@ -354,16 +377,92 @@ namespace Saban.Core
             var v=View;v.Phase=SupplyPhase.Roll;v.Roll=v.Left=0;v.ForcedStop=false;Stamp(notice);
         }
 
+        // Parallel contests are opt-in and only used by Mini-only matches. Tick with the authoritative network clock.
+        public bool TickParallel(double hostNow){
+            var v=View;
+            if(!v.ParallelMini||v.Phase!=SupplyPhase.Minigame||double.IsNaN(hostNow)||double.IsInfinity(hostNow))return false;
+            int revision=v.Revision;
+            if(parallelRound==null){
+                var ids=new int[v.Players.Length];
+                for(int i=0;i<ids.Length;i++)ids[i]=i;
+                parallelRound=new FolkParallelRound(++miniSerial,v.FolkKind,ids,hostNow+3,(uint)random.Next());
+                v.MiniId=parallelRound.MiniId;v.MiniStart=parallelRound.StartAt;v.MiniDeadline=parallelRound.Deadline;
+                parallelState=0;
+                RefreshParallelStatuses();
+                Stamp(SupplyFolkRules.DisplayName(v.FolkKind));
+            }
+            if(parallelResultUntil>=0){
+                if(hostNow>=parallelResultUntil){
+                    if(v.Round>=v.RoundLimit){v.Phase=SupplyPhase.Finished;v.GoalMet=true;Stamp("Đã kết thúc minigame.");}
+                    else {v.Round++;StartMinigame();}
+                }
+                return v.Revision!=revision;
+            }
+
+            double elapsed=hostNow-parallelRound.StartAt;
+            int state=elapsed<0?0:(v.FolkKind==SupplyFolkKind.BlindmansBuff&&elapsed<SupplyFolkRules.RevealTime?1:2);
+            bool changed=state>parallelState;
+            if(changed)parallelState=state;
+            // Simulated players appear to finish near the end, not instantly on countdown.
+            double botTime=parallelRound.StartAt+v.CurrentMiniDuration*.80;
+            if(hostNow>=botTime&&!parallelRound.Finished&&parallelState!=3){
+                double submitAt=hostNow<parallelRound.Deadline?hostNow:botTime;
+                for(int i=0;i<v.Players.Length;i++)
+                    if(!v.Players[i].Human)changed|=parallelRound.SubmitBot(i,submitAt,.39+random.NextDouble()*.49);
+                parallelState=3;
+            }
+            if(parallelRound.Advance(hostNow))changed=true;
+            if(parallelRound.Finished)PublishParallelResults(hostNow);
+            else if(changed){RefreshParallelStatuses();Stamp("Minigame đang diễn ra.");}
+            return v.Revision!=revision;
+        }
+
+        public bool PressParallel(int authenticatedSeat,int miniId,int sequence,int arg,double hostNow){
+            var v=View;
+            if(!v.ParallelMini||v.Phase!=SupplyPhase.Minigame||parallelRound==null||
+                authenticatedSeat<0||authenticatedSeat>=v.Players.Length||!v.Players[authenticatedSeat].Human)return false;
+
+            var result=parallelRound.Submit(authenticatedSeat,miniId,sequence,arg,hostNow);
+            if(result==FolkInputResult.Rejected)return false;
+            RefreshParallelStatuses();
+            if(parallelRound.Finished)PublishParallelResults(hostNow);
+            else Stamp("Minigame đang diễn ra.");
+            return true;
+        }
+
+        private void RefreshParallelStatuses(){
+            var states=parallelRound.SnapshotFor(null).Seats;
+            var v=View;
+            v.MiniSeatStatuses=new FolkSeatStatus[states.Length];
+            foreach(var state in states)v.MiniSeatStatuses[state.SeatId]=state.Status;
+        }
+
+        private void PublishParallelResults(double hostNow){
+            if(parallelResultUntil>=0)return;
+            var v=View;
+            var results=parallelRound.GetResults();
+            RefreshParallelStatuses();
+            v.MiniRanks=new int[v.Players.Length];
+            foreach(var result in results){
+                v.MiniScores[result.SeatId]=result.Score;
+                v.MiniRanks[result.SeatId]=result.Rank;
+                v.Players[result.SeatId].MiniTotal+=result.Score;
+            }
+            v.MiniWinner=results[0].SeatId;v.MiniWinnerRound=v.Round;
+            parallelResultUntil=hostNow+2.25;
+            Stamp($"{v.Players[v.MiniWinner].Name} nhất minigame.");
+        }
+
         public bool MiniReady(int player,double now){
             var v=View;
-            if(v.Phase!=SupplyPhase.Minigame||v.Active!=player||v.MiniStart>=0)return false;
+            if(v.ParallelMini||v.Phase!=SupplyPhase.Minigame||v.Active!=player||v.MiniStart>=0)return false;
             v.MiniStart=now+.45;
             Stamp(v.RuntimeFolk?"Sẵn sàng chơi.":"Canh vạch vào vùng vàng, chỉ bấm một lần.");
             return true;
         }
         public bool PressMini(int player,double now,int input=0){
             var v=View;
-            if(v.Phase!=SupplyPhase.Minigame||v.Active!=player||v.MiniStart<0||now<v.MiniStart)return false;
+            if(v.ParallelMini||v.Phase!=SupplyPhase.Minigame||v.Active!=player||v.MiniStart<0||now<v.MiniStart)return false;
             if(v.RuntimeFolk){
                 var result=SupplyFolkRules.Step(v.FolkKind,v.MiniTarget,now-v.MiniStart,input,ref v.MiniStep,ref v.MiniPoints);
                 if(result==SupplyFolkResult.Ignored)return false;
@@ -376,7 +475,7 @@ namespace Saban.Core
             FinishMiniSeat(score);return true;
         }
         public bool SkipMini(){
-            if(View.Phase!=SupplyPhase.Minigame)return false;
+            if(View.ParallelMini||View.Phase!=SupplyPhase.Minigame)return false;
             FinishMiniSeat(View.RuntimeFolk?SupplyFolkRules.Score(View.FolkKind,View.MiniStep,View.MiniPoints):0);return true;
         }
         private static readonly SupplyItem[] PremiumLoot={SupplyItem.Bicycle,SupplyItem.Swap,SupplyItem.Pull,SupplyItem.Plank};
@@ -447,7 +546,7 @@ namespace Saban.Core
 
 
         public void Bot(){
-            var v=View;int i=v.Active;var p=v.Players[i];
+            var v=View;if(v.ParallelMini)return;int i=v.Active;var p=v.Players[i];
             if(v.Phase==SupplyPhase.Minigame){
                 if(v.RuntimeFolk){FinishMiniSeat(SupplyFolkRules.BotScore(v.FolkKind,v.MiniTarget,.39+random.NextDouble()*.49));return;}
                 if(v.MiniStart<0)MiniReady(i,0);

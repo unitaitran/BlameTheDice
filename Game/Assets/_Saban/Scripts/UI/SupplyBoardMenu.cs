@@ -20,13 +20,14 @@ namespace Saban.UI
             public UiKit.Action Add;
             public Image Rim, Check, StateBar;
             public RawImage Portrait;
+            public System.Action<bool> Arrange;
             public Texture2D Pixels;
             public int Skin = -1, RenderedSkin = -1;
         }
-        private readonly LobbySeatCard[] lobbyCards = new LobbySeatCard[6];
+        private readonly LobbySeatCard[] lobbyCards = new LobbySeatCard[SupplyRoomRules.MiniCapacity];
         private readonly RenderTexture[] boardPostcards = new RenderTexture[SupplyRoomRules.MapCount];
         private RawImage lobbyBackdrop, boardPostcard;
-        private TMP_Text seatSummary, seatLabel, previewLabel;
+        private TMP_Text seatSummary, seatLabel, previewLabel, mapFieldTitle;
         private Texture2D lobbyGlow;
         private bool drawingLobby;
         private const int PortraitSize = 384;
@@ -178,14 +179,15 @@ namespace Saban.UI
             Text(id,(i+1).ToString(),15,Ink,0,0,30,30,true,TextAlignmentOptions.Center);
             card.Name=Text(content,"",19,Paper,53,5,188,39,true);
             card.Name.textWrappingMode=TextWrappingModes.NoWrap;
+            card.Name.overflowMode=TextOverflowModes.Ellipsis;
             card.Name.enableAutoSizing=true;card.Name.fontSizeMin=13;card.Name.fontSizeMax=19;
             card.Role=Text(content,"",14,Teams[i],242,5,61,39,true,TextAlignmentOptions.MidlineRight);
             card.Portrait=LobbyPicture(content,"Porter",60,39,196,196);
             card.Costume=Text(content,"",16,Paper,16,230,284,33,true,TextAlignmentOptions.Center);
             var controls=UiKit.Box("My character",content,0,109,316,52);
             card.Controls=controls.gameObject;
-            LobbyArrow(controls,14,0,-1,()=>ChooseLook(-1));
-            LobbyArrow(controls,255,0,1,()=>ChooseLook(1));
+            var prev=LobbyArrow(controls,14,0,-1,()=>ChooseLook(-1));
+            var next=LobbyArrow(controls,255,0,1,()=>ChooseLook(1));
             var bar=UiKit.Box("Ready status",content,8,266,300,39);
             card.StateBar=UiKit.Fill(bar,UiKit.RoundedSmall,Color.white,1.9f);
             card.Check=UiKit.Icon(bar,UiKit.Check,Paper,81,8,23);
@@ -194,10 +196,41 @@ namespace Saban.UI
             var empty=Panel(rim,"Vacant",1,1,320,317,new Color32(18,35,37,251));
             card.Empty=empty.gameObject;
             Text(empty,"0"+(i+1),16,new Color32(111,137,130,255),17,8,60,36,true);
-            UiKit.Icon(empty,UiKit.People,new Color32(91,118,109,255),128,103,64);
-            Text(empty,"Chỗ trống",17,Muted,10,169,300,39,true,TextAlignmentOptions.Center);
+            var vacancy=UiKit.Icon(empty,UiKit.People,new Color32(91,118,109,255),128,103,64);
+            var vacantLabel=Text(empty,"Chỗ trống",17,Muted,10,169,300,39,true,TextAlignmentOptions.Center);
             card.Add=Button(empty,"+  Thêm máy",76,226,168,42,()=>SetSeats(1),false,16);
+            // Keep the desktop height and type sizes; only reflow horizontal space.
+            bool? lastLayout=null;
+            card.Arrange=compact=>{
+                if(lastLayout==compact)return;
+                lastLayout=compact;
+                int cols=compact?4:3;
+                float w=compact?237:322;
+                PlaceCardPart(rim,56+(i%cols)*(w+16),126+(i/cols)*335,w,319);
+                PlaceCardPart(content,3,3,w-6,313);
+                PlaceCardPart(glow.rectTransform,0,14,w-6,249);
+                PlaceCardPart(shadow.rectTransform,(w-140)/2,207,134,28);
+                PlaceCardPart(card.Name.rectTransform,compact?48:53,5,compact?128:188,39);
+                PlaceCardPart(card.Role.rectTransform,compact?175:242,5,compact?46:61,39);
+                PlaceCardPart(card.Portrait.rectTransform,(w-202)/2,39,196,196);
+                PlaceCardPart(card.Costume.rectTransform,16,230,w-38,33);
+                PlaceCardPart(controls,0,109,w-6,52);
+                float pad=compact?5:14;
+                PlaceCardPart(prev.Rect,pad,0,47,44);PlaceCardPart(next.Rect,w-53-pad,0,47,44);
+                PlaceCardPart(bar,8,266,w-22,39);
+                PlaceCardPart(card.Check.rectTransform,(w-160)/2,8,23,23);
+                PlaceCardPart(card.State.rectTransform,(w-106)/2,0,(w+54)/2,39);
+                PlaceCardPart(empty,1,1,w-2,317);
+                PlaceCardPart(vacancy.rectTransform,(w-66)/2,103,64,64);
+                PlaceCardPart(vacantLabel.rectTransform,10,169,w-22,39);
+                PlaceCardPart(card.Add.Rect,(w-170)/2,226,168,42);
+            };
             return card;
+        }
+        private static void PlaceCardPart(RectTransform rect,float x,float y,float w,float h)
+        {
+            rect.anchoredPosition=new Vector2(x,-y);
+            rect.sizeDelta=new Vector2(w,h);
         }
 
         private UiKit.Action LobbyArrow(Transform parent,float x,float y,int direction,UnityEngine.Events.UnityAction click)
@@ -218,7 +251,8 @@ namespace Saban.UI
 
         private TMP_Text RoomRule(Transform parent,string title,int y,int index,UnityEngine.Events.UnityAction<int> click)
         {
-            Text(parent,title,16,Muted,23,y,400,28,true);
+            var caption=Text(parent,title,16,Muted,23,y,400,28,true);
+            if(index==0)mapFieldTitle=caption;
             var field=Panel(parent,title,22,y+30,426,50,new Color32(34,57,54,255));
             hostSettings[index]=LobbyArrow(field,3,3,-1,()=>click(-1));
             hostSettings[index+1]=LobbyArrow(field,376,3,1,()=>click(1));
@@ -236,11 +270,15 @@ namespace Saban.UI
                 if(next==rule.Rounds)return;
                 if(practiceLobby)rule.Rounds=next;else session.SetLobbyRounds(next);
             }else{
-                if(practiceLobby)rule.MiniOnly=!rule.MiniOnly;else session.SetLobbyMode(!rule.MiniOnly);
+                if(practiceLobby){
+                    rule.MiniOnly=!rule.MiniOnly;
+                    seats=Mathf.Min(seats,rule.Capacity);
+                }else if(!rule.MiniOnly||session.Seated<=SupplyRoomRules.BoardCapacity)
+                    session.SetLobbyMode(!rule.MiniOnly);
             }
             if(practiceLobby)Refresh();
         }
-        private void SetSeats(int step){if(!practiceLobby)return;seats=Mathf.Clamp(seats+step,2,6);Refresh();}
+        private void SetSeats(int step){if(!practiceLobby)return;seats=Mathf.Clamp(seats+step,2,practiceRules.Capacity);Refresh();}
         private void ChooseLook(int delta){
             int old=CurrentLook();
             int next=(old+delta+SupplyRoomRules.CharacterCount)%SupplyRoomRules.CharacterCount;
@@ -274,7 +312,7 @@ namespace Saban.UI
             session.StartLan(creating,address.text.Trim(),gamePort,username);
         }
         // Wait until the lobby and its board are staged, then refresh only dirty pictures.
-        // One disabled camera is shared by all six seats; no extra rendering on idle frames.
+        // One disabled camera is shared by all seats; no extra rendering on idle frames.
         private System.Collections.IEnumerator DrawLobbyPictures()
         {
             drawingLobby=true;
@@ -364,24 +402,27 @@ namespace Saban.UI
             var opts=LobbyRules;
             int count=local?seats:people.Length;
             roomTitle.text=local?"Chơi với máy":"Phòng chờ LAN";
-            seatSummary.text=$"{count} / 6 người";
+            seatSummary.text=$"{count} / {opts.Capacity} người";
             roomAddress.text=local?"":session.IsHost?session.RoomAddress:"Đã kết nối";
             lobbyBackdrop.texture=heroImage.texture;
             lobbyBackdrop.enabled=lobbyBackdrop.texture!=null;
             boardPostcard.texture=opts.MiniOnly?heroImage.texture:boardPostcards[opts.Map];
             if(boardPostcard.texture==null)boardPostcard.texture=heroImage.texture;
             previewLabel.text=opts.MiniOnly?"MINIGAME":opts.Map==SupplyRoomRules.BachDangMap?"THỦY TRIỀU":$"BẢN ĐỒ   0{opts.Map+1}";
-            mapOption.text=opts.MiniOnly?"Không dùng bàn":BoardNames[opts.Map];
+            mapFieldTitle.text=opts.MiniOnly?"Vòng đầu":"Bản đồ";
+            mapOption.text=opts.MiniOnly?SupplyFolkWidgets.Title(SupplyFolkRules.ForRound(1)):BoardNames[opts.Map];
             mapOption.color=opts.MiniOnly?Muted:Paper;
             roundOption.text=opts.Rounds.ToString();
             modeOption.text=opts.MiniOnly?"Chỉ minigame":"Sa bàn + minigame";
             for(int i=0;i<hostSettings.Length;i++)hostSettings[i].Root.SetActive(host&&(!opts.MiniOnly||i>=2));
+            bool boardLocked=!local&&opts.MiniOnly&&count>SupplyRoomRules.BoardCapacity;
+            hostSettings[4].Button.interactable=hostSettings[5].Button.interactable=!boardLocked;
             hostSettings[2].Button.interactable=opts.Rounds>SupplyRoomRules.MinRounds;
             hostSettings[3].Button.interactable=opts.Rounds<SupplyRoomRules.MaxRounds;
             seatLabel.text=local?"Đối thủ máy":"Sẵn sàng";
             counter.text=local?$"{seats-1} máy":$"{people.Count(p=>p.Ready)} / {count}";
             seatsMinus.Root.SetActive(local);seatsPlus.Root.SetActive(local);
-            seatsMinus.Button.interactable=seats>2;seatsPlus.Button.interactable=seats<6;
+            seatsMinus.Button.interactable=seats>2;seatsPlus.Button.interactable=seats<opts.Capacity;
             leave.Label.text=local?"Quay lại":"Rời phòng";
 
             bool needPictures=!opts.MiniOnly&&boardPostcards[opts.Map]==null;
@@ -390,11 +431,15 @@ namespace Saban.UI
             portraitPixels=null;
             for(int i=0;i<lobbyCards.Length;i++){
                 var card=lobbyCards[i];
-                bool seated=i<count;
+                bool visible=i<opts.Capacity;
+                card.Rim.gameObject.SetActive(visible);
+                if(visible)card.Arrange(opts.MiniOnly);
+                bool seated=visible&&i<count;
                 card.Content.SetActive(seated);
                 card.Empty.SetActive(!seated);
                 card.Add.Root.SetActive(local&&i==count);
                 if(!seated){
+                    card.Controls.SetActive(false);
                     card.Skin=-1;
                     card.Rim.color=new Color32(55,78,73,214);
                     continue;
@@ -429,7 +474,7 @@ namespace Saban.UI
             readyButton.Root.SetActive(!host);
             readyButton.Button.interactable=hasSeat;
             readyButton.Label.text=ownReady?"Bỏ sẵn sàng":"Sẵn sàng";
-            roomHint.text=local?"":session.IsHost?(count<2?"Chờ thêm người":session.MayStart?"Tất cả đã sẵn sàng":"Chờ mọi người sẵn sàng"):
+            roomHint.text=local?"":session.IsHost&&boardLocked?"Sa bàn tối đa 6 người.":session.IsHost?(count<2?"Chờ thêm người":session.MayStart?"Tất cả đã sẵn sàng":"Chờ mọi người sẵn sàng"):
                 !hasSeat?"Đang nhận chỗ…":ownReady?"Chờ chủ phòng bắt đầu":"";
         }
         private System.Collections.IEnumerator CaptureHomeBanner(){

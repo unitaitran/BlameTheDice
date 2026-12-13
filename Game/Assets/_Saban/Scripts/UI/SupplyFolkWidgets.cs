@@ -32,7 +32,7 @@ namespace Saban.UI
             _ => 0
         };
 
-        internal static Frame State(SupplyFolkKind kind, float seed, double elapsed, int step)
+        internal static Frame State(SupplyFolkKind kind, float seed, double elapsed, int step, int? revealedGate=null)
         {
             var frame = new Frame { Title = Title(kind), Target = .5f };
             bool active = elapsed >= 0 && elapsed < SupplyFolkRules.Duration(kind);
@@ -75,7 +75,8 @@ namespace Saban.UI
                     frame.Meter = (float)(t / SupplyFolkRules.Duration(kind));
                     frame.Target = (float)(SupplyFolkRules.RevealTime / SupplyFolkRules.Duration(kind));
                     bool reveal = active && elapsed < SupplyFolkRules.RevealTime;
-                    int goat = reveal ? SupplyFolkRules.GoatGate(seed) : 0;
+                    // A parallel client receives its own transient gate, never the secret seed.
+                    int goat = reveal ? (revealedGate ?? SupplyFolkRules.GoatGate(seed)) : 0;
                     frame.ChoiceA = goat == 1 ? "Trái: DÊ" : "Trái";
                     frame.ChoiceB = goat == 2 ? "Giữa: DÊ" : "Giữa";
                     frame.ChoiceC = goat == 3 ? "Phải: DÊ" : "Phải";

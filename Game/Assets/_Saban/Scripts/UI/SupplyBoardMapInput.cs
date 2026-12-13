@@ -16,9 +16,9 @@ namespace Saban.UI
         }
         private void SpacePressed(InputAction.CallbackContext _)=>TryBoardSpace();
         private void TryBoardSpace(){
-            if(!play.gameObject.activeSelf||!MayShowGear())return;
-            if(session.View.Phase==SupplyPhase.Roll)TakeMove(SupplyMove.Roll);
-            else if(session.View.Phase==SupplyPhase.Minigame)PlayMiniButton();
+            if(!play.gameObject.activeSelf||SettingsOpen||handoff.gameObject.activeSelf)return;
+            if(session.View.Phase==SupplyPhase.Minigame)PlayMiniButton();
+            else if(MayShowGear()&&session.View.Phase==SupplyPhase.Roll)TakeMove(SupplyMove.Roll);
         }
         private string BranchTooltip(int node,string tail=""){
             var v=session.View;

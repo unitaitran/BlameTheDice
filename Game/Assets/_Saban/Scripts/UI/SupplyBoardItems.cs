@@ -72,7 +72,7 @@ namespace Saban.UI
         }
         private void BuildRiverHud()
         {
-            tideBadge=Panel(play,"Current tide",1294,18,151,32,new Color32(10,34,43,241));
+            tideBadge=Panel(boardLayer,"Current tide",1294,18,151,32,new Color32(10,34,43,241));
             tideBadge.GetComponent<Image>().raycastTarget=true;
             tideIcon=UiKit.Icon(tideBadge,GearSprite(23),Paper,9,3,26);
             tideLabel=Text(tideBadge,"",15,Paper,36,0,108,32,true,TextAlignmentOptions.Center);
@@ -117,14 +117,14 @@ namespace Saban.UI
         private CanvasGroup inventoryGroup;
         private void BuildItemsUI(RectTransform dock){
             BuildRiverHud();
-            inventory=Panel(play,"Private inventory",687,827,226,47,new Color32(20,31,24,231));
+            inventory=Panel(boardLayer,"Private inventory",687,827,226,47,new Color32(20,31,24,231));
             inventoryGroup=inventory.gameObject.AddComponent<CanvasGroup>();
             for(int i=0;i<5;i++){
                 var empty=Panel(inventory,"Empty slot "+(i+1),5+i*44,4,40,39,new Color32(62,71,61,162));
                 var inset=UiKit.Box("Slot inset",empty,2,2,36,35);
                 UiKit.Fill(inset,UiKit.RoundedSmall,new Color32(32,46,34,239));
             }
-            healthBar=Panel(play,"Private health bar",1454,97,127,22,new Color32(20,31,24,240));
+            healthBar=Panel(boardLayer,"Private health bar",1454,97,127,22,new Color32(20,31,24,240));
             const float horizontalInset=6,gap=2;
             float segmentWidth=(127-horizontalInset*2-gap*(healthSegments.Length-1))/healthSegments.Length;
             for(int i=0;i<healthSegments.Length;i++){
@@ -153,31 +153,31 @@ namespace Saban.UI
             offerIcon=Icon(offerSlot,7);
             Tip(offerSlot.Rect,()=>"Đồ vừa nhặt · "+Describe(OwnPawn().Offer)+"\nBấm để thay món đang giữ.");
 
-            chooseItemPanel=Panel(play,"Private target commands",755,695,90,43,new Color32(20,31,24,234));
+            chooseItemPanel=Panel(boardLayer,"Private target commands",755,695,90,43,new Color32(20,31,24,234));
             acceptTarget=Slot(chooseItemPanel,"Dùng",4,ConfirmTarget);
             Icon(acceptTarget,11);Tip(acceptTarget.Rect,()=>targetSeat>=0?TargetDescription(targetSeat):"Bấm vào nhân vật được đánh dấu trên bàn.");
             cancelAim=Slot(chooseItemPanel,"Hủy",46,CancelAim);
             Icon(cancelAim,12);Tip(cancelAim.Rect,()=>"Hủy chọn · Esc hoặc chuột phải.");
             chooseItemPanel.gameObject.SetActive(false);
 
-            boxConfirm=Panel(play,"Black box confirmation",755,695,90,43,new Color32(20,31,24,244));
+            boxConfirm=Panel(boardLayer,"Black box confirmation",755,695,90,43,new Color32(20,31,24,244));
             boxOpen=Slot(boxConfirm,"Mở hộp đen",4,()=>{boxKey=-1;CommitGear(8,SupplyMove.OpenBox);Refresh();});
             Icon(boxOpen,11);Tip(boxOpen.Rect,()=>"Mở hộp · 2/3 được bay, 1/3 về ô đầu và mất hàng đang chở.");
             boxCancel=Slot(boxConfirm,"Hủy",46,CancelAim);
             Icon(boxCancel,12);Tip(boxCancel.Rect,()=>"Hủy mở hộp đen.");
             boxConfirm.gameObject.SetActive(false);
 
-            flightPanel=Panel(play,"Flight map command",775,819,50,48,new Color32(24,34,26,237));
+            flightPanel=Panel(boardLayer,"Flight map command",775,819,50,48,new Color32(24,34,26,237));
             flightIcon=Slot(flightPanel,"Chọn ô đáp trên bản đồ",5,()=>boardWorld?.ResetFlightView());
             Icon(flightIcon,17);Tip(flightIcon.Rect,()=>"Chọn ô đáp trực tiếp trên bản đồ. Bấm biểu tượng để đưa camera về toàn bàn.");
             flightPanel.gameObject.SetActive(false);
 
-            BuildFolkHud();
+
         }
 
         private int TurnKey()=>session.View.Round*SupplyMap.MaxPlayers+session.View.Active;
         private SupplyPawn OwnPawn()=>session.View.Players[session.View.Active];
-        private bool MayShowGear()=>!SettingsOpen&&session.LocalTurn&&!handoff.gameObject.activeSelf&&boardWorld?.Exploring!=true;
+        private bool MayShowGear()=>!SettingsOpen&&!session.View.MiniOnly&&session.LocalTurn&&!handoff.gameObject.activeSelf&&boardWorld?.Exploring!=true;
         private void FlashGear(int icon,bool usingGear=false){if(MayShowGear())boardWorld?.FlashGear(session.View.Active,icon,usingGear);}
         private void CommitGear(int icon,SupplyMove move,int arg=0){
             if(gearCommitting||!MayShowGear())return;
@@ -224,8 +224,13 @@ namespace Saban.UI
         }
 
         private void PlayMiniButton(){
-            if(!miniMine||SettingsOpen)return;
-            var v=session.View;
+            if(SettingsOpen)return;
+            var v=session.MiniPerspective;
+            if(v.ParallelMini){
+                if(v.FolkKind==SupplyFolkKind.JumpRope||v.FolkKind==SupplyFolkKind.ThrowCon)ChooseFolk(0);
+                return;
+            }
+            if(!miniMine)return;
             if(v.MiniStart<0)TakeMove(SupplyMove.MiniReady);
             else if(v.RuntimeFolk){
                 int input=SupplyFolkWidgets.DefaultArg(v.FolkKind,v.MiniStep);

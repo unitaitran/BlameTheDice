@@ -1,10 +1,11 @@
 # Blame the Dice! / Gieo Xong Tính
 
-Game sa bàn 3D cho 2–6 người. Gieo xúc xắc, chọn đường, giao hàng và dùng vật dụng để lật kèo. Chơi thử với máy hoặc lập phòng LAN.
+Game sa bàn 3D cho 2–6 người và Chỉ minigame cho 2–8 người. Gieo xúc xắc, chọn đường, giao hàng và dùng vật dụng để lật kèo. Chơi thử với máy hoặc lập phòng LAN.
 
 ## Chơi
 
 - Tạo phòng: gửi bạn bè IP và cổng hiển thị trong sảnh. Vào phòng: nhập IP và cổng của chủ phòng. Hai bên dùng cùng phiên bản game.
+- **Chỉ minigame**: chủ phòng chọn chế độ trước khi mời ghế thứ 7 hoặc 8. Khi chơi LAN, mọi người chơi cùng lúc theo đếm ngược của phòng. Mỗi máy thấy phần chơi riêng; điểm và hạng hiện khi vòng kết thúc. Chơi chung một bàn phím vẫn lần lượt.
 - Mỗi người chọn nhân vật và bấm **Sẵn sàng**. Chủ phòng chọn bố cục bản đồ, số vòng và chế độ **Sa bàn + minigame** hoặc **Chỉ minigame**.
 - **Space** gieo xúc xắc. Khi đến ngã rẽ, giữ Shift rồi rê chuột nếu muốn xem điểm đến; bấm chọn như bình thường.
 - **Ctrl** bật/tắt xem bản đồ tự do; **WASD** di chuyển camera. **Esc** mở cài đặt hoặc rời phòng.
@@ -16,7 +17,7 @@ Game sa bàn 3D cho 2–6 người. Gieo xúc xắc, chọn đường, giao hàn
 
 **Bạch Đằng** là một sa bàn sông hư cấu, có 60 ô như Điện Biên nhưng hình và luật khác. Triều cao mở đường phà; triều thấp mở lối qua bãi. Các tuyến đê và cầu cố định vẫn đi được ở cả hai trạng thái. Nhận và đưa ba loại kiện hàng khác nhau về điểm giao của chợ; kiện trùng không được tính hai lần. Hai người chơi thì người đi lượt thứ hai bắt đầu với một kiện vải.
 
-Quảng Trị, Củ Chi và chế độ minigame 8 người chưa có trong bản chơi này; xem tài liệu trong [docs/design](docs/design).
+Quảng Trị và Củ Chi chưa có trong bản chơi này; xem tài liệu trong [docs/design](docs/design).
 
 ## Phát triển
 

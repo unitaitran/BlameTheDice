@@ -21,7 +21,7 @@ namespace Saban.UI
         [SerializeField] private SupplySession session;
         private static readonly Color Paper=new Color32(250,240,213,255), Gold=new Color32(233,193,114,255);
         private static readonly Color Muted=new Color32(202,218,188,255), Ink=new Color32(25,39,31,255);
-        private static readonly Color[] Teams={new Color32(255,121,98,255),new Color32(128,195,250,255),new Color32(140,220,146,255),new Color32(248,204,101,255),new Color32(213,165,236,255),new Color32(248,237,205,255)};
+        private static readonly Color[] Teams={new Color32(255,121,98,255),new Color32(128,195,250,255),new Color32(140,220,146,255),new Color32(248,204,101,255),new Color32(213,165,236,255),new Color32(248,237,205,255),new Color32(104,232,218,255),new Color32(253,152,189,255)};
 
         private static readonly string[] Places={
             "Kho xuất phát","Lối ra ruộng","Ngã rẽ đầu bản","Lối vào rừng tây","Chân dốc phía tây",
@@ -38,7 +38,7 @@ namespace Saban.UI
             "Kho phía bắc","Lối ra sườn đông bắc","Kho dưới tán cây","Quà đường vành bắc","Quà ven rừng đông"
         };
 
-        private RectTransform stage,map,menu,play,branches, roster;
+        private RectTransform stage,map,menu,play,boardLayer,branches, roster;
         private Canvas canvas;
         private RectTransform handoff;
         private TMP_Text handoffLabel;
@@ -54,7 +54,7 @@ namespace Saban.UI
         private TMP_Text resultNumber;
         private bool lastRevealing;
         private string hint;
-        private TMP_Text[] names=new TMP_Text[6], deliveries=new TMP_Text[6];
+        private TMP_Text[] names=new TMP_Text[SupplyRoomRules.BoardCapacity], deliveries=new TMP_Text[SupplyRoomRules.BoardCapacity];
         private SupplyBoardWorld boardWorld;
         private readonly RectTransform[] landmarkTags=new RectTransform[5];
         private static readonly string[] ValleyTitles={"Cầu Mường Thanh","Sông Nậm Rốm","Đồi A1","Hầm Đờ Cát","Sân bay Mường Thanh"};
@@ -91,8 +91,11 @@ namespace Saban.UI
             if(proof>=0 && proof+1<args.Length)StartCoroutine(Proof(args[proof+1],args.Contains("-supply-menu-proof")));
             int net=Array.IndexOf(args,"-supply-smoke");
             if(net>=0 && net+2<args.Length){
-                int expected=net+3<args.Length && int.TryParse(args[net+3],out int targetSeats)?Mathf.Clamp(targetSeats,2,6):2;
-                StartCoroutine(NetProof(args[net+1]=="host",args[net+2],expected));
+                bool parallel=args.Contains("-supply-eight-lan-proof");
+                int ceiling=parallel?SupplyRoomRules.MiniCapacity:SupplyRoomRules.BoardCapacity;
+                int expected=net+3<args.Length && int.TryParse(args[net+3],out int targetSeats)?Mathf.Clamp(targetSeats,2,ceiling):2;
+                bool host=args[net+1]=="host";
+                StartCoroutine(parallel?EightLanProof(host,args[net+2],expected):NetProof(host,args[net+2],expected));
             }
             if(!Application.isEditor && !Application.isBatchMode &&
                 !args.Any(a=>a.StartsWith("-screen-",StringComparison.Ordinal)) && proof<0 && net<0)
@@ -116,7 +119,7 @@ namespace Saban.UI
             if(SystemInfo.graphicsDeviceType!=GraphicsDeviceType.Null){
                 var camera=Camera.main;
                 boardWorld=new GameObject("Điện Biên | bản đồ 3D").AddComponent<SupplyBoardWorld>();
-                boardWorld.Prepare(camera,Teams);
+                boardWorld.Prepare(camera,Teams.Take(SupplyRoomRules.BoardCapacity).ToArray());
             }
 
 
@@ -138,13 +141,14 @@ namespace Saban.UI
 
         private void BuildControls(){
             play=UiKit.Box("Playing HUD",stage,0,0,Width,Height);
+            boardLayer=UiKit.Box("Board-only controls",play,0,0,Width,Height);
             var dark=new Color32(20,31,24,231);
-            rank=Panel(play,"Roster and progress",19,18,202,220,dark);
+            rank=Panel(boardLayer,"Roster and progress",19,18,202,220,dark);
             rankTitle=Text(rank,"TIẾP TẾ",14,Gold,12,7,92,27,true);
             guide=Text(rank,"",14,Paper,100,7,90,27,true,TextAlignmentOptions.MidlineRight);
             Tip(guide.rectTransform,GoalTip);Tip(rankTitle.rectTransform,GoalTip);
             roster=UiKit.Box("Scores",rank,8,37,186,132);
-            for(int i=0;i<6;i++){
+            for(int i=0;i<names.Length;i++){
                 var row=Panel(roster,"Player "+i,0,i*23,186,21,new Color32(55,67,48,210));
                 UiKit.Fill(UiKit.Box("Color key",row,7,7,8,8),UiKit.Circle,Teams[i]);
                 var label=Text(row,"",14,Paper,23,0,126,21,true);
@@ -156,7 +160,7 @@ namespace Saban.UI
                 Tip(row,()=>session.View.Players[seat].Name+(session.View.MiniOnly?" · Điểm minigame":
                     " · Đã giao "+session.View.Players[seat].Delivered+(RiverBoard?" kiện":" bao")));
             }
-            var badge=Panel(play,"Cycle badge",1454,18,127,32,dark);
+            var badge=Panel(boardLayer,"Cycle badge",1454,18,127,32,dark);
             round=Text(badge,"",15,Paper,4,0,119,32,true,TextAlignmentOptions.Center);
             Tip(badge,()=>{
                 var v=session.View;
@@ -168,7 +172,7 @@ namespace Saban.UI
                 return mapName+"\nThứ tự lượt: "+string.Join(" → ",order);
             });
 
-            compactDock=Panel(play,"Turn dock",710,824,180,56,new Color32(20,31,24,220));
+            compactDock=Panel(boardLayer,"Turn dock",710,824,180,56,new Color32(20,31,24,220));
             turn=Text(compactDock,"",15,Paper,9,0,159,55,true);
             turn.textWrappingMode=TextWrappingModes.NoWrap;
             turn.overflowMode=TextOverflowModes.Ellipsis;
@@ -190,11 +194,12 @@ namespace Saban.UI
             Tip(primary.Rect,ActionDescription);
             pass=Slot(compactDock,"Kết thúc lượt",54,()=>TakeMove(SupplyMove.End));Icon(pass,13);
             Tip(pass.Rect,()=>"Kết thúc lượt, giữ lại món đồ chưa dùng.");
-            var info=Slot(play,"Xem bản đồ",1541,()=>boardWorld?.Overview());Icon(info,20);info.Rect.anchoredPosition=new Vector2(1541,-54);
+            var info=Slot(boardLayer,"Xem bản đồ",1541,()=>boardWorld?.Overview());Icon(info,20);info.Rect.anchoredPosition=new Vector2(1541,-54);
             Tip(info.Rect,()=>boardWorld?.Exploring==true?"WASD để xem bản đồ · Ctrl để quay lại":
                 turn.text+(string.IsNullOrEmpty(hint)?"":" · "+hint)+"\nCtrl + WASD: xem bàn · Shift: xem lối rẽ · Esc: cài đặt");
             BuildItemsUI(compactDock);
             BuildMapControls();
+            BuildFolkHud();
             rollResult=Panel(map,"Result above player",0,0,56,47,new Color32(20,28,24,247));
             resultNumber=Text(rollResult,"",34,new Color32(255,235,165,255),0,-1,56,47,true,TextAlignmentOptions.Center);
             rollResult.gameObject.SetActive(false);
@@ -217,10 +222,10 @@ namespace Saban.UI
             privateSeat=session.View.Active;privateRound=session.View.Round;Refresh();
         }
         private void TakeMove(SupplyMove move,int arg=0){
-            if(SettingsOpen||boardWorld?.Exploring==true||handoff.gameObject.activeSelf||gearCommitting||session.ShowingRoll)return;
+            if(SettingsOpen||(!session.View.MiniOnly&&boardWorld?.Exploring==true)||handoff.gameObject.activeSelf||gearCommitting||session.ShowingRoll)return;
             if(!session.LocalTurn)return;
             var v=session.View;
-            boardWorld?.PreviewMove(move,arg,v.Active);
+            if(!v.MiniOnly)boardWorld?.PreviewMove(move,arg,v.Active);
             session.Act(move,arg);
         }
 
@@ -250,6 +255,11 @@ namespace Saban.UI
             bool live=v.Phase!=SupplyPhase.Lobby;
             menu.gameObject.SetActive(!live);play.gameObject.SetActive(live);
             UpdateRoomPages(live);
+            bool arena=live&&v.MiniOnly;
+            boardLayer.gameObject.SetActive(!arena);
+            map.gameObject.SetActive(!arena);
+            arenaRoot.gameObject.SetActive(arena);
+            if(!arena)folkPanel.anchoredPosition=new Vector2(474,-714);
             foreach(var a in mapActions)a.Root.SetActive(false);
             if(!live){CloseSettings();rollResult.gameObject.SetActive(false);privateSeat=-1;privateRound=-1;targetKey=-1;targetSeat=-1;boxKey=-1;boardWorld?.Present(v,false);return;}
             bool mine=session.LocalTurn,ended=v.Phase==SupplyPhase.Finished;
@@ -258,6 +268,12 @@ namespace Saban.UI
             handoff.gameObject.SetActive(handoffNeeded);
             if(handoffNeeded)handoffLabel.text="Trao máy cho "+p.Name;
             mine &= !handoffNeeded;
+            if(arena){
+                // Eight seats never enter the six-pawn world, including while waiting or ranking.
+                lastRevealing=false;tooltip.gameObject.SetActive(false);
+                RefreshArena(session.MiniPerspective,mine);
+                return;
+            }
             bool revealing=session.ShowingRoll;lastRevealing=revealing;
             boardWorld?.DisplayDie(revealing,(float)(SupplySession.RollRevealDuration-session.RollRevealLeft));
             boardWorld?.Present(v,mine);
@@ -332,6 +348,7 @@ namespace Saban.UI
             UpdateSettingsHotkey();
             if(play.gameObject.activeSelf&&lastRevealing!=session.ShowingRoll)Refresh();
             PaintFolkHud();
+            if(arenaRoot.gameObject.activeInHierarchy)return;
             if(dice.gameObject.activeInHierarchy){
                 float elapsed=Time.unscaledTime-rolledAt;
                 PaintDie(elapsed<.32f?1+((int)(elapsed*27)%6):session.View.Roll);
@@ -481,6 +498,41 @@ namespace Saban.UI
             if(args.Contains("-supply-banner-proof")){
                 boardWorld?.StageCoverArt();canvas.enabled=false;
                 yield return new WaitForSecondsRealtime(1f);
+            }else if(args.Contains("-supply-eight-lobby-proof")||args.Contains("-supply-eight-mini-proof")){
+                practiceLobby=true;seats=SupplyRoomRules.BoardCapacity;practiceLook=3;
+                practiceRules.Rounds=5;practiceRules.MiniOnly=false;
+                Refresh();
+                hostSettings[5].Button.onClick.Invoke();
+                seatsPlus.Button.onClick.Invoke();seatsPlus.Button.onClick.Invoke();
+                yield return new WaitForSecondsRealtime(.65f);
+                if(!practiceRules.MiniOnly||seats!=SupplyRoomRules.MiniCapacity||seatsPlus.Button.interactable||
+                   lobbyCards.Any(c=>!c.Content.activeInHierarchy||c.Pixels==null||!c.Portrait.enabled)||
+                   lobbyCards.Count(c=>c.Controls.activeInHierarchy)!=1){
+                    Debug.LogError("[Eight lobby] Missing players, controls or portraits");Application.Quit(110);yield break;
+                }
+                Debug.Log("[Eight lobby] Switched 6 board seats to 8 mini seats with portraits PASS");
+                if(args.Contains("-supply-eight-mini-proof")){
+                    StartLobby();
+                    int slot=Array.IndexOf(args,"-supply-eight-round");
+                    int requested=slot>=0&&slot+1<args.Length&&int.TryParse(args[slot+1],out int which)?Mathf.Clamp(which,1,5):1;
+                    bool results=args.Contains("-supply-eight-results");
+                    double until=Time.unscaledTimeAsDouble+65;
+                    while(Time.unscaledTimeAsDouble<until){
+                        var own=session.MiniPerspective;
+                        if(own.Round==requested&&own.MiniId>0&&
+                          (results?ArenaResults(own):own.MiniHasChallenge&&session.MiniElapsed>=.49))break;
+                        yield return null;
+                    }
+                    yield return null;
+                    var shown=session.MiniPerspective;
+                    if(!shown.ParallelMini||shown.Round!=requested||!arenaRoot.gameObject.activeInHierarchy||
+                       map.gameObject.activeSelf||boardLayer.gameObject.activeSelf||arenaSeats.Count(c=>c.Frame.gameObject.activeInHierarchy)!=8||
+                       (results?arenaRows.Count(c=>c.Frame.gameObject.activeInHierarchy)!=8:
+                       !folkPanel.gameObject.activeInHierarchy||!shown.MiniHasChallenge||!session.ParallelMiniTurn)){
+                        Debug.LogError("[Eight HUD] Parallel controls or ranked seats not ready");Application.Quit(111);yield break;
+                    }
+                    Debug.Log($"[Eight HUD] {shown.FolkKind}, round={shown.Round}, results={results}, 8 seats, no board PASS");
+                }
             }else if(args.Contains("-supply-bach-lobby-proof")){
                 practiceLobby=true;seats=6;practiceLook=1;
                 practiceRules.Map=1;practiceRules.Rounds=5;practiceRules.MiniOnly=false;
@@ -489,7 +541,7 @@ namespace Saban.UI
                 yield return new WaitForSecondsRealtime(.65f);
                 if(!roomPage.gameObject.activeInHierarchy||practiceRules.Map!=SupplyRoomRules.BachDangMap||
                     mapOption.text!="Bạch Đằng"||boardPostcards[practiceRules.Map]==null||
-                    boardPostcard.texture!=boardPostcards[practiceRules.Map]||lobbyCards.Any(c=>c.Pixels==null||!c.Portrait.enabled)){
+                    boardPostcard.texture!=boardPostcards[practiceRules.Map]||lobbyCards.Take(SupplyRoomRules.BoardCapacity).Any(c=>c.Pixels==null||!c.Portrait.enabled)){
                     Debug.LogError("[Tide lobby] Bạch Đằng selection or postcard missing");Application.Quit(81);yield break;
                 }
                 Debug.Log("[Tide lobby] Arrow from Nậm Rốm, Bạch Đằng postcard and six portraits PASS");

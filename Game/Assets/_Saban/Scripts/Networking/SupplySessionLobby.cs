@@ -27,6 +27,7 @@ namespace Saban.Networking
         public string RoomAddress=>IsHost?$"IP: {LanLabels()} · {roomPort}":"";
         private string roomPort="7788";
         private void ResetRoom(){
+            ResetParallelClient();
             avatar.Clear();ready.Clear();
             Rules=new SupplyRoomRules();
             RoomSeats=Array.Empty<SupplyRoomSeat>();
@@ -73,6 +74,10 @@ namespace Saban.Networking
                     Rules.Rounds=value;ready.Clear();break;
                 case 4:
                     if(client!=NetworkManager.ServerClientId||(value!=0&&value!=1))return;
+                    if(value==0&&names.Count>SupplyRoomRules.BoardCapacity){
+                        Status="Sa bàn tối đa 6 người. Giảm số người hoặc tiếp tục Chỉ minigame.";
+                        Changed?.Invoke();return;
+                    }
                     Rules.MiniOnly=value==1;ready.Clear();break;
                 default:return;
             }
@@ -80,6 +85,7 @@ namespace Saban.Networking
         }
         public string FriendlyStatus(string reason){
             if(string.IsNullOrWhiteSpace(reason))return "";
+            if(reason.StartsWith("Sa bàn tối đa",StringComparison.Ordinal))return reason;
             if(reason.StartsWith("Trận đang",StringComparison.Ordinal)||reason.StartsWith("Phòng đủ",StringComparison.Ordinal))return reason;
             if(reason.StartsWith("Đang kết nối",StringComparison.Ordinal)||reason.StartsWith("Kiểm tra",StringComparison.Ordinal))return reason;
             if(reason.StartsWith("Không mở",StringComparison.Ordinal))return "Không mở được phòng. Kiểm tra cổng hoặc thử cổng khác.";
