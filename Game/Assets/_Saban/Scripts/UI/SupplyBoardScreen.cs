@@ -518,7 +518,14 @@ namespace Saban.UI
             int proofHistory=Array.IndexOf(args,"-supply-history-proof");
             int logistics=Array.IndexOf(args,"-supply-logistics-proof");
             int cueArg=Array.IndexOf(args,"-supply-first-turn-proof");
-            if(cueArg>=0){
+            if(args.Contains("-supply-lan-copy-proof")){
+                practiceLobby=true;seats=2;Refresh();
+                yield return new WaitForSecondsRealtime(.85f);
+                if(!VerifyRoomAddressHeader(args.Contains("-supply-lan-copy-feedback"))){
+                    Debug.LogError("[LAN copy] Header, role, selection or mock copy mismatch");Application.Quit(148);yield break;
+                }
+                Debug.Log("[LAN copy] Offline header, practice and guest suppression, two addresses and mock click PASS");
+            }else if(cueArg>=0){
                 yield return FirstTurnProof(cueArg+1<args.Length?args[cueArg+1]:"roll");
                 if(!firstCueProofPassed){Application.Quit(147);yield break;}
             }else if(args.Contains("-supply-banner-proof")){
@@ -1017,21 +1024,3 @@ namespace Saban.UI
         }
     }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

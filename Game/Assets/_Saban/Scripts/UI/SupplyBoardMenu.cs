@@ -106,6 +106,9 @@ namespace Saban.UI
             Text(roomPage,"BLAME THE DICE!",16,Gold,105,22,320,32,true);
             roomTitle=Text(roomPage,"",37,Paper,53,51,635,55,true);
             roomAddress=Text(roomPage,"",17,Muted,594,56,711,51,true,TextAlignmentOptions.MidlineRight);
+            changeEndpoint=Button(roomPage,"Đổi IP",1058,59,100,40,()=>ShowRoomAddress(true),false,15);
+            copyEndpoint=Button(roomPage,"Sao chép",1170,59,135,40,CopyRoomEndpoint,false,15);
+            copyEndpoint.Root.SetActive(false);changeEndpoint.Root.SetActive(false);
             var count=Panel(roomPage,"Room count",1342,57,202,47,new Color32(28,49,47,238));
             UiKit.Icon(count,UiKit.People,Gold,17,8,30);
             seatSummary=Text(count,"",18,Paper,54,0,135,47,true,TextAlignmentOptions.Center);
@@ -384,12 +387,125 @@ namespace Saban.UI
                 if(boardPostcards[id]==null){postcard.Release();Destroy(postcard);}
             }
         }
+        // RoomAddress is a presentation string ("IP: a / b · port"), not an
+        // endpoint. Fail closed if its format changes. Never read the clipboard.
+        private static string[] PlainEndpoints(string label)
+        {
+            if(string.IsNullOrEmpty(label)||!label.StartsWith("IP:",System.StringComparison.Ordinal))
+                return System.Array.Empty<string>();
+            var parts=label.Substring(3).Split('·');
+            if(parts.Length!=2||!ushort.TryParse(parts[1].Trim(),System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture,out ushort portNumber)||portNumber==0)
+                return System.Array.Empty<string>();
+            var result=new System.Collections.Generic.List<string>(2);
+            foreach(var raw in parts[0].Split('/')){
+                string host=raw.Trim();
+                if(!System.Net.IPAddress.TryParse(host,out var ip)||
+                    ip.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork||
+                    ip.ToString()!=host||System.Net.IPAddress.IsLoopback(ip))continue;
+                var bytes=ip.GetAddressBytes();
+                if(bytes[0]==0||bytes[0]>=224||(bytes[0]==169&&bytes[1]==254))continue;
+                var endpoint=host+":"+portNumber.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if(!result.Contains(endpoint))result.Add(endpoint);
+            }
+            return result.ToArray();
+        }
+
+        private UiKit.Action copyEndpoint,changeEndpoint;
+        private string selectedEndpoint;
+        private int copyFeedbackId;
+        private bool PlainHostLobby=>!practiceLobby&&session.IsHost&&!session.SecureRoom&&
+            session.View.Phase==SupplyPhase.Lobby&&roomPage.gameObject.activeInHierarchy;
+
+        private void ShowRoomAddress(bool cycle=false)
+        {
+            string raw=practiceLobby?"":session.IsHost?session.RoomAddress:"Đã kết nối";
+            RenderRoomAddress(raw,PlainHostLobby,cycle);
+        }
+
+        private void RenderRoomAddress(string raw,bool allowCopy,bool cycle=false)
+        {
+            var endpoints=allowCopy?PlainEndpoints(raw):System.Array.Empty<string>();
+            int count=endpoints.Length;
+            int index=System.Array.IndexOf(endpoints,selectedEndpoint);
+            if(index<0)index=0;
+            else if(cycle)index=(index+1)%count;
+            string next=count==0?null:endpoints[index];
+            if(selectedEndpoint!=next){
+                ++copyFeedbackId;
+                copyEndpoint.Label.text="Sao chép";
+                selectedEndpoint=next;
+            }
+            copyEndpoint.Root.SetActive(count>0);
+            changeEndpoint.Root.SetActive(count>1);
+            roomAddress.rectTransform.sizeDelta=new Vector2(count>1?450:count==1?563:711,51);
+            roomAddress.text=count==0?raw:count==1?$"IP: {next}":$"IP {index+1}/{count}: {next}";
+        }
+
+        private void CopyRoomEndpoint()
+        {
+            if(!PlainHostLobby||SettingsOpen||selectedEndpoint==null)return;
+            string requested=selectedEndpoint;
+            ShowRoomAddress(); // Adapter list may have changed since the last lobby refresh.
+            WriteRoomEndpoint(requested,value=>GUIUtility.systemCopyBuffer=value);
+        }
+
+        private void WriteRoomEndpoint(string requested,System.Action<string> write)
+        {
+            if(requested==null||requested!=selectedEndpoint)return;
+            try{
+                write(requested);
+                copyEndpoint.Label.text="Đã sao chép";
+            }catch(UnityException){
+                copyEndpoint.Label.text="Chép thất bại";
+            }
+            StartCoroutine(ClearCopyFeedback(++copyFeedbackId));
+        }
+
+        private System.Collections.IEnumerator ClearCopyFeedback(int id)
+        {
+            yield return new WaitForSecondsRealtime(2f);
+            if(id==copyFeedbackId)copyEndpoint.Label.text="Sao chép";
+        }
+
+        // Offline proof only. The lobby is a practice room; supply TEST-NET data to
+        // the header renderer and use a memory-only sink. Never start a transport.
+        private bool VerifyRoomAddressHeader(bool showFeedback)
+        {
+            if(session.Online||!practiceLobby||!roomPage.gameObject.activeInHierarchy||
+                copyEndpoint.Root.activeInHierarchy||changeEndpoint.Root.activeInHierarchy)return false;
+            RenderRoomAddress("Đã kết nối",false);
+            if(roomAddress.text!="Đã kết nối"||copyEndpoint.Root.activeInHierarchy||changeEndpoint.Root.activeInHierarchy)return false;
+            RenderRoomAddress("IP: 127.0.0.1 · 7788",true);
+            if(copyEndpoint.Root.activeInHierarchy)return false;
+            const string label="IP: 192.0.2.11 / 192.0.2.22 · 7788";
+            RenderRoomAddress(label,true);
+            if(!changeEndpoint.Root.activeInHierarchy||!copyEndpoint.Root.activeInHierarchy||
+                selectedEndpoint!="192.0.2.11:7788")return false;
+            RenderRoomAddress(label,true,true);
+            if(selectedEndpoint!="192.0.2.22:7788")return false;
+            string sink=null;
+            var original=copyEndpoint.Button.onClick;
+            try{
+                copyEndpoint.Button.onClick=new UnityEngine.UI.Button.ButtonClickedEvent();
+                copyEndpoint.Button.onClick.AddListener(()=>WriteRoomEndpoint(selectedEndpoint,value=>sink=value));
+                copyEndpoint.Button.onClick.Invoke();
+            }finally{copyEndpoint.Button.onClick=original;}
+            if(sink!="192.0.2.22:7788"||copyEndpoint.Label.text!="Đã sao chép")return false;
+            if(!showFeedback)RenderRoomAddress(label,true,true);
+            roomTitle.text="Phòng chờ LAN · Mô phỏng";
+            Canvas.ForceUpdateCanvases();
+            return !roomAddress.isTextTruncated&&!copyEndpoint.Label.isTextTruncated&&
+                !changeEndpoint.Label.isTextTruncated&&roomAddress.text.EndsWith(selectedEndpoint,System.StringComparison.Ordinal);
+        }
+
         private void UpdateRoomPages(bool live){
             bool room=!live&&(practiceLobby||session.ConnectedToRoom);
             if(room&&session.ConnectedToRoom)connectVisible=false;
             homePage.gameObject.SetActive(!live&&!room);
             connectPage.gameObject.SetActive(!live&&!room&&connectVisible);
             roomPage.gameObject.SetActive(room);
+            if(!room&&selectedEndpoint!=null){selectedEndpoint=null;++copyFeedbackId;}
             if(live)return;
             var friendly=session.FriendlyStatus(session.Status);
             homeNotice.text=connectVisible?"":friendly;
@@ -407,7 +523,7 @@ namespace Saban.UI
             int count=local?seats:people.Length;
             roomTitle.text=local?"Chơi với máy":"Phòng chờ LAN";
             seatSummary.text=$"{count} / {opts.Capacity} người";
-            roomAddress.text=local?"":session.IsHost?session.RoomAddress:"Đã kết nối";
+            ShowRoomAddress();
             lobbyBackdrop.texture=heroImage.texture;
             lobbyBackdrop.enabled=lobbyBackdrop.texture!=null;
             boardPostcard.texture=opts.MiniOnly?heroImage.texture:boardPostcards[opts.Map];
