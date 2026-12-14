@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Saban.Combat
 {
-    // A fictional public exhibition, independent of the two previous landscapes.
+    // A present-day memorial park with invented game paths, not a survey.
     // The pavers and pawn soles use exactly the same two triangles per half metre.
     public sealed partial class ValleyArt
     {
@@ -25,8 +25,19 @@ namespace Saban.Combat
         public static Vector2[] GalleryCourse(Vector2[] spaces,int a,int b)
         {
             Vector2 p=spaces[a],q=spaces[b],d=q-p,side=new Vector2(d.y,-d.x).normalized;
-            float bend=b==(a+1)%spaces.Length?.065f:a switch{
-                4=>-10f,12=>-10.3f,24=>-7.9f,34=>-6.8f,44=>-9f,_=>-7.4f};
+            // The central circuit reads as a round plaza. The outer branches
+            // travel through separate gardens instead of following its rim.
+            float bend=(a,b) switch{
+                (<12,<12)=>.43f,
+                (12,20) or (34,42)=>1.65f,
+                (25,30) or (47,52)=>1.5f,
+                (33,34) or (55,12)=>1.3f,
+                (22,23) or (44,45)=>-.78f,
+                (19,20) or (41,42)=>.65f,
+                (31,_) or (53,_)=>.72f,
+                (0 or 3 or 6 or 9 or >=56,_)=>0,
+                _=>.41f*Mathf.Sin(a%22*2.61f)
+            };
             int cuts=Mathf.Max(14,Mathf.CeilToInt((d.magnitude+Mathf.Abs(bend))*3.7f));
             var path=new Vector2[cuts+1];
             for(int i=0;i<=cuts;i++){
@@ -37,10 +48,15 @@ namespace Saban.Combat
             return path;
         }
 
-        private static float Banks(float x,float z)=>Mathf.Lerp(
-            Mathf.Lerp(1.31f,1.8f,Ramp(x,-4,-1)),
-            2f+.6f*(1-Ramp(x,1,4))+.6f*(1-Ramp(x,-23,-12)),Ramp(z,-1,6));
-        private static float Channel(float x,float z)=>Mathf.Abs(x-(.91f*z-3f+2.67f*Mathf.Sin(.134f*z)));
+        // Distance to a rounded rectangle gives the park an unbroken moat
+        // with gentle bends, crossed only by the authored gallery bridges.
+        private static float ParkRim(float x,float z){
+            float a=Mathf.Abs(x)-34,b=Mathf.Abs(z)-25;
+            return new Vector2(Mathf.Max(a,0),Mathf.Max(b,0)).magnitude+Mathf.Min(Mathf.Max(a,b),0)-8.7f;
+        }
+        private static float Channel(float x,float z)=>Mathf.Abs(ParkRim(x,z));
+        private static float Banks(float x,float z)=>1.55f+.33f*(1-Ramp(x*x+z*z,180,315))
+            -.21f*Ramp(ParkRim(x,z),2,5);
         private float GardenHeight(int x,int z)
         {
             float h=Banks(x,z);
@@ -53,10 +69,10 @@ namespace Saban.Combat
                     low=Mathf.Min(low,grid.grade[k+a+j*GSize]);
                 h=low;
             }
-            float edge=Mathf.Max(Mathf.Abs(x)-55,Mathf.Abs(z)-46);
-            h+=Ramp(edge,0,23)*(1.9f+7.9f*Mathf.PerlinNoise(x*.033f+7,z*.038f+9));
-            float bank=Ramp(Channel(x,z),4.6f+.82f*Mathf.Sin(z*.84f),7.8f);
-            return Mathf.Lerp(-1,h-.114f,bank);
+            float edge=Mathf.Max(Mathf.Abs(x)-52,Mathf.Abs(z)-46);
+            h+=Ramp(edge,0,22)*(.62f+2.35f*Mathf.PerlinNoise(x*.033f+7,z*.038f+9));
+            float bank=Ramp(Channel(x,z),2.5f,3.92f);
+            return Mathf.Lerp(-.63f,h-.114f,bank);
         }
         public float GalleryRoadY(Vector2 p)
         {
@@ -124,11 +140,11 @@ namespace Saban.Combat
             art.grid=new WalkGrid(GSize*GSize);
             for(int a=0;a<cells.Length;a++)
                 foreach(int b in links[a])
-                    art.StampWalk(route(a,b),heights[a],heights[b],b!=(a+1)%cells.Length&&(a==12||a==34));
+                    art.StampWalk(route(a,b),heights[a],heights[b],(a==12&&b==20)||(a==34&&b==42));
             art.Paving();
             for(int a=0;a<cells.Length;a++)foreach(int b in links[a])
-                art.RiverPromenade(route(a,b),a>=30&&a<=44);
-            art.Flush("Raised walks • copper and cedar");
+                if(a is 13 or 18 or 35 or 40)art.RiverPromenade(route(a,b));
+            art.Flush("Garden bridges • carved stone");
             art.GardenProps();
             for(int i=0;i<=1;i++){
                 art.GalleryBarrier(route(12,links[12][1]),i==1);
@@ -137,7 +153,7 @@ namespace Saban.Combat
                 if(i==1)art.rainyGates=group;else art.clearGates=group;
             }
             var river=new Mesh{
-                name="Thạch Hãn • river light",vertices=new[]{P(-210,.32f,-210),P(-210,.32f,210),P(210,.32f,210),P(210,.32f,-210)},
+                name="Quảng Trị • moat reflections",vertices=new[]{P(-210,.32f,-210),P(-210,.32f,210),P(210,.32f,210),P(210,.32f,-210)},
                 triangles=new[]{0,1,2,0,2,3},colors32=new Color32[4]
             };
             river.RecalculateNormals();art.Attach(river,art.timber,false,null);

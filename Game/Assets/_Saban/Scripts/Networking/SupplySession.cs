@@ -39,7 +39,7 @@ namespace Saban.Networking
             manager=GetComponent<NetworkManager>();
             var transport=GetComponent<NetworkTransport>() ?? DirectIpConnectionProvider.CreateTransport(gameObject);
             manager.NetworkConfig=new NetworkConfig {
-                NetworkTransport=transport, EnableSceneManagement=false, ConnectionApproval=true, ProtocolVersion=132
+                NetworkTransport=transport, EnableSceneManagement=false, ConnectionApproval=true, ProtocolVersion=133
             };
             connection=new DirectIpConnectionProvider(manager,transport);
             manager.ConnectionApprovalCallback=Approve;
@@ -270,7 +270,10 @@ namespace Saban.Networking
                 Array.IndexOf(args,"-supply-folk-ui")>=0||Array.IndexOf(args,"-supply-minionly-proof")>=0;
             bool parallel=rules?.MiniOnly==true&&!Hotseat&&!legacyProof;
             game=new SupplyGame(Guid.NewGuid().GetHashCode());
-            game.Start(list,humans,rules,characters,true,parallel);
+            bool readyProof=Array.IndexOf(args,"-supply-mini-wait-proof")>=0;
+            bool wait=readyProof||(!legacyProof&&!Array.Exists(args,a=>a.StartsWith("-supply-",StringComparison.Ordinal)&&
+                (a.EndsWith("-proof",StringComparison.Ordinal)||a=="-supply-proof"||a=="-supply-smoke")));
+            game.Start(list,humans,rules,characters,true,parallel,wait);
             if(parallel)game.TickParallel(MatchClock);
             View=game.View;scheduledRollSerial=0;Status="";lastPublished=-1; Schedule();Publish(true);
         }
@@ -296,24 +299,36 @@ namespace Saban.Networking
             return choices!=null&&target<choices.Length?choices[target]:-1;
         }
 
+        public int MiniWaitingSeat{
+            get{
+                if(!Hotseat)return LocalPlayer;
+                for(int i=0;i<View.MiniReadySeats.Length;i++)
+                    if(!View.MiniReadySeats[i]&&!View.MiniAbsentSeats[i])return i;
+                return -1;
+            }
+        }
+
         public void Act(SupplyMove move,int arg=0){
-            if(View.ParallelMini||!LocalTurn||ShowingRoll||leavePending)return;
+            bool waiting=View.Phase==SupplyPhase.MiniWaiting&&move==SupplyMove.MiniReady;
+            if((!waiting&&(View.ParallelMini||!LocalTurn))||ShowingRoll||leavePending)return;
             if(game!=null){
-                if(Dispatch(Hotseat?View.Active:LocalPlayer,move,arg)){Schedule();Publish();}
+                if(Dispatch(waiting?MiniWaitingSeat:Hotseat?View.Active:LocalPlayer,move,arg)){Schedule();Publish();}
                 return;
             }
             if(!online||!manager.IsConnectedClient||!registered)return;
             if(secureMode&&connectionEpoch==0)return;
             using var writer=new FastBufferWriter(secureMode?28:12,Allocator.Temp);
-            writer.WriteValueSafe((int)move);writer.WriteValueSafe(arg);writer.WriteValueSafe(View.Revision);
+            writer.WriteValueSafe((int)move);writer.WriteValueSafe(arg);writer.WriteValueSafe(waiting?View.MiniId:View.Revision);
             WriteIntentLease(writer);
             manager.CustomMessagingManager.SendNamedMessage(Intent,NetworkManager.ServerClientId,writer,NetworkDelivery.ReliableSequenced);
         }
         private void OnIntent(ulong id,FastBufferReader reader){
-            if(!manager.IsServer||game==null||View.ParallelMini||reader.Length-reader.Position!=(secureMode?28:12))return;
+            if(!manager.IsServer||game==null||reader.Length-reader.Position!=(secureMode?28:12))return;
             reader.ReadValueSafe(out int move);reader.ReadValueSafe(out int arg);reader.ReadValueSafe(out int version);
-            if(move<0||move>(int)SupplyMove.ClaimGift||version!=View.Revision||
-                !ValidateIntentLease(id,reader,(ulong)version,(ulong)View.Revision,out int player)||
+            bool waiting=View.Phase==SupplyPhase.MiniWaiting&&move==(int)SupplyMove.MiniReady;
+            int current=waiting?View.MiniId:View.Revision;
+            if((!waiting&&(View.ParallelMini||View.Phase==SupplyPhase.MiniWaiting))||move<0||move>(int)SupplyMove.ClaimGift||version!=current||
+                !ValidateIntentLease(id,reader,(ulong)version,(ulong)current,out int player)||
                 player<0||player>=View.Players.Length||!View.Players[player].Human)return;
             if(Dispatch(player,(SupplyMove)move,arg)){
                 if(Trace && (SupplyMove)move==SupplyMove.MiniPress)Debug.Log($"[Supply LAN] Minigame input seat={player}");
@@ -361,7 +376,7 @@ namespace Saban.Networking
                 incoming.Players.Any(p=>p==null||p.Node<0||p.Node>=SupplyMap.CellCount||p.LampMarks<0||p.LampMarks>SupplyRoomRules.MaxRounds||((p.CargoKinds|p.ArchiveKinds)&~7)!=0)))return;
             if(Trace){
                 var pv=packet.View;
-                bool allowed=packet.Seat==pv.Active&&pv.Phase!=SupplyPhase.Lobby&&pv.Phase!=SupplyPhase.Finished;
+                bool allowed=packet.Seat==pv.Active&&!pv.ParallelMini&&pv.Phase!=SupplyPhase.MiniWaiting&&pv.Phase!=SupplyPhase.Lobby&&pv.Phase!=SupplyPhase.Finished;
                 for(int i=0;i<pv.Players.Length;i++){
                     var p=pv.Players[i];
                     if((!allowed||i!=packet.Seat)&&(p.Item!=SupplyItem.None||p.Cargo!=0||p.CargoKinds!=0||p.ArchiveKinds!=0||p.Health!=0||p.Slow!=0||p.Immunity!=0||p.HasBox||p.Offer!=SupplyItem.None||(p.Gifts!=null&&p.Gifts.Length>0))){
@@ -391,6 +406,10 @@ namespace Saban.Networking
             TickReconnect();
             if(game==null||!(!online||manager.IsServer))return;
             if(View.Phase==SupplyPhase.Lobby||View.Phase==SupplyPhase.Finished)return;
+            if(View.Phase==SupplyPhase.MiniWaiting){
+                if(game.TickMiniWaiting()){Schedule();Publish();}
+                return;
+            }
             if(View.ParallelMini){
                 UpdateParallelState();
                 return;
@@ -400,6 +419,7 @@ namespace Saban.Networking
             if(TryProgressAbsentFork(now))return;
             if(View.Phase==SupplyPhase.Minigame){
                 if(!View.Players[View.Active].Human){game.Bot();Schedule();Publish();return;}
+                if(View.RequireMiniReady&&View.MiniStart<0){game.MiniReady(View.Active,MatchClock);Schedule();Publish();return;}
                 if(View.MiniStart>=0 && MiniProgress>1.10f || online&&View.MiniStart<0&&now>=deadline){
                     game.SkipMini();Schedule();Publish();
                 }

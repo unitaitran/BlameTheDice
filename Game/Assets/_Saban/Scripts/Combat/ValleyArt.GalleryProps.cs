@@ -4,14 +4,14 @@ namespace Saban.Combat
 {
     public sealed partial class ValleyArt
     {
-        private void RiverPromenade(Vector2[] path,bool riverwalk)
+        private void RiverPromenade(Vector2[] path)
         {
             Vector3 lastL=default,lastR=default;
             bool prev=false;
             float post=0;
             for(int i=1;i<path.Length;i++){
                 Vector2 p=path[i-1],q=path[i],mid=(p+q)*.5f;
-                if(Channel(mid.x,mid.y)>9.5f&&!riverwalk){prev=false;continue;}
+                if(Channel(mid.x,mid.y)>5.1f){prev=false;continue;}
                 var vector=(q-p).normalized;
                 var side=At(new Vector2(vector.y,-vector.x));
                 float yaw=Mathf.Atan2(vector.x,vector.y)*Mathf.Rad2Deg;
@@ -20,16 +20,16 @@ namespace Saban.Combat
                 float pitch=-Mathf.Atan2(b-a,len)*Mathf.Rad2Deg;
                 // The board surface uses the sampled grid. Only the low fascia and supports
                 // are drawn here, keeping both feet clear even across the longest branches.
-                Beam(center-Up*.25f,P(2.94f,.347f,len+.052f),0x73473B,yaw,pitch);
+                Beam(center-Up*.25f,P(2.94f,.347f,len+.052f),0xA59481,yaw,pitch);
                 post+=len;
                 if(post<1.84f)continue;
                 post=0;
                 if(i<5||i>path.Length-5)continue;
                 for(int j=-1;j<=1;j+=2){
                     var rail=center+side*(1.6f*j);
-                    Twig(rail-Up*(rail.y+1),rail+Up*.55f,.113f,.093f,0x604437,6,true);
-                    Twig(rail+Up*.48f,rail+Up*.61f,.126f,.126f,0xCE9D55,6,true);
-                    if(prev)Twig((j<0?lastL:lastR)+Up*.36f,rail+Up*.36f,.044f,.044f,0xB28D64);
+                    Twig(rail-Up*(rail.y+1),rail+Up*.55f,.113f,.093f,0xB2AB95,6,true);
+                    Twig(rail+Up*.48f,rail+Up*.61f,.126f,.126f,0xE5DBC3,6,true);
+                    if(prev)Twig((j<0?lastL:lastR)+Up*.36f,rail+Up*.36f,.044f,.044f,0xB9AB91);
                     if(j<0)lastL=rail;else lastR=rail;
                 }
                 prev=true;
@@ -62,55 +62,6 @@ namespace Saban.Combat
             }
         }
 
-        private void PaperLamp(Vector3 top,float s)
-        {
-            Twig(top,top-Up*(.24f*s),.026f,.018f,0x472C21);
-            var p=top-Up*(.58f*s);
-            Twig(p-Up*(.32f*s),p-Up*(.21f*s),.16f*s,.27f*s,0xD44621,8);
-            Twig(p-Up*(.21f*s),p+Up*(.21f*s),.27f*s,.27f*s,0xFF9D33,8);
-            Twig(p+Up*(.21f*s),p+Up*(.34f*s),.27f*s,.158f*s,0xF45726,8,true);
-            Twig(p-Up*(.035f*s),p+Up*(.035f*s),.282f*s,.282f*s,0xFFE891,8);
-            Twig(p-Up*(.32f*s),p-Up*(.57f*s),.04f*s,.068f*s,0xAE3121,6);
-        }
-
-        private void GalleryHouse(float x,float z,float yaw,bool exhibit,int seed)
-        {
-            var p=Ground(x,z);
-            Dab(p,5.1f,5.5f,1,Glade);Dab(p,4.9f,3.3f,.81f);
-            pose=Matrix4x4.TRS(p,Quaternion.Euler(0,yaw,0),Vector3.one);
-            Beam(P(0,-.22f,0),P(5.08f,.82f,4.55f),0xA15742);
-            Beam(P(0,1.47f,.21f),P(4.55f,2.82f,2.79f),exhibit?0xE6BA7D:0xDBBC90);
-            for(int i=-2;i<=2;i++){
-                float a=i*1.03f;
-                Beam(P(a,1.56f,-1.28f),P(.91f,2.44f,.14f),0x59352B);
-                Beam(P(a,1.67f,-1.365f),P(.8f,1.68f,.049f),exhibit?0xFFE6A4:0xE89E52);
-                if(exhibit){
-                    Beam(P(a,1.68f,-1.414f),P(.63f,.79f,.048f),0x814D36);
-                    Beam(P(a,1.68f,-1.45f),P(.55f,.69f,.047f),0xFFDB99);
-                    Beam(P(a,1.57f,-1.48f),P(.44f,.22f,.03f),i%2==0?0x548E88:0xC47644);
-                    Beam(P(a+.112f,1.83f,-1.48f),P(.129f,.137f,.034f),0xD05B35);
-                }else{
-                    Beam(P(a,1.67f,-1.42f),P(.067f,1.68f,.056f),0x7B4738);
-                    Beam(P(a,1.87f,-1.42f),P(.8f,.073f,.06f),0x7B4738);
-                }
-            }
-            int roof=exhibit?0x8D4336:0x2B485F;
-            for(int j=-1;j<=1;j+=2){
-                Beam(P(0,3.23f,.16f+j*1.04f),P(5.44f,.152f,2.36f),roof,0,j*24);
-                Beam(P(j*2.17f,1.34f,-2.06f),P(.14f,2.54f,.15f),0x6B4135);
-                PaperLamp(P(j*1.75f,2.52f,-2.42f),.94f);
-                for(int k=-8;k<=8;k++)
-                    Beam(P(k*.32f,3.334f,.16f+j*1.04f),P(.064f,.066f,2.36f),exhibit?0xB66847:0x456074,0,j*24);
-            }
-            Beam(P(0,3.77f,.15f),P(5.68f,.143f,.215f),0x754B39);
-            for(int i=-5;i<=5;i++){
-                int fabric=(i+seed)%3==0?0xE2B36D:roof;
-                Beam(P(i*.457f,2.69f,-1.99f),P(.458f,.075f,1.48f),fabric,0,-14);
-                Beam(P(i*.457f,2.44f,-2.692f),P(.448f,.19f,.066f),fabric);
-            }
-            pose=Matrix4x4.identity;
-        }
-
         // A public garden landmark, not part of the route graph. The vault is open
         // through the wall, with a shaded soffit and a lighter ring of wedge stones.
         private void GalleryGate(Matrix4x4 frame)
@@ -119,7 +70,7 @@ namespace Saban.Combat
             Dab(origin,6.3f,3.8f,.96f,Glade);
             Dab(origin,5.1f,2.6f,.87f);
             pose=frame;
-            const int limestone=0xE4BA82,brick=0xAB573D,teak=0x633831;
+            const int limestone=0xFAF3E0,brick=0xB2B5AD;
             const float radius=1.44f,spring=1.51f,face=1.29f;
             Vector3 Arc(float t,float r,float z)=>P(r*Mathf.Cos(t),spring+r*Mathf.Sin(t),z);
             for(int i=0;i<17;i++){
@@ -127,11 +78,11 @@ namespace Saban.Combat
                 var u=Arc(a,radius,-face);var v=Arc(b,radius,-face);
                 var w=Arc(a,radius,face);var q=Arc(b,radius,face);
                 Quad(u,v,P(v.x,3.54f,-face),P(u.x,3.54f,-face),Ink(brick));
-                Quad(q,w,P(w.x,3.54f,face),P(q.x,3.54f,face),Ink(0x844032));
-                Quad(v,u,w,q,Ink(0x593937));
+                Quad(q,w,P(w.x,3.54f,face),P(q.x,3.54f,face),Ink(0x898C88));
+                Quad(v,u,w,q,Ink(0x555955));
                 float outer=i==8?1.93f:1.79f;
                 Quad(Arc(a,radius,-1.35f),Arc(b,radius,-1.35f),Arc(b,outer,-1.35f),Arc(a,outer,-1.35f),
-                    Ink(i==8?0xFFE5A7:i%2==0?limestone:0xBE8A62));
+                    Ink(i==8?0xF4EFD8:i%2==0?limestone:0xC4C0B0));
             }
             // Running bond on the sunlit faces only. Use the existing painted
             // batch so these weathered bricks never become individual renderers.
@@ -140,131 +91,273 @@ namespace Saban.Combat
                     float u=x+.69f*k-.345f*(j%2),a=Mathf.Max(u,x)+.013f,b=Mathf.Min(u+.69f,x+width)-.013f;
                     if(b<=a)continue;
                     float y=.24f+j*.246f,r=R(seed+j*31+k);
-                    int tint=j<3&&r<.26f?0x736940:r<.31f?0xA04A35:r<.7f?0xB85E42:0xC37A50;
+                    int tint=j<3&&r<.26f?0x858F73:r<.31f?0xA3A89E:r<.7f?0xB3B8B0:0xC2C4BA;
                     Quad(P(a,y,z),P(a,y+.221f,z),P(b,y+.221f,z),P(b,y,z),Ink(tint));
                 }
             }
             for(int s=-1;s<=1;s+=2){
-                Beam(P(s*2.62f,1.52f,0),P(2.36f,4.04f,2*face),0x834334);
+                Beam(P(s*2.62f,1.52f,0),P(2.36f,4.04f,2*face),0x727569);
                 Bond(s<0?-3.8f:1.44f,2.36f,-1.31f,13,312+s);
                 Beam(P(s*1.615f,.77f,-1.32f),P(.35f,1.52f,.13f),limestone);
-                Beam(P(s*1.63f,1.5f,-1.36f),P(.52f,.13f,.21f),0xECC693);
-                Beam(P(s*3.54f,1.65f,-1.3f),P(.36f,3.54f,.24f),0xB46C46);
+                Beam(P(s*1.63f,1.5f,-1.36f),P(.52f,.13f,.21f),0xDCD8C9);
+                Beam(P(s*3.54f,1.65f,-1.3f),P(.36f,3.54f,.24f),0xD2CEBE);
                 Beam(P(s*3.54f,3.28f,-1.32f),P(.59f,.23f,.37f),limestone);
-                Beam(P(s*6.95f,.76f,.28f),P(6.4f,3.06f,1.6f),0x803E31);
+                Beam(P(s*6.95f,.76f,.28f),P(6.4f,3.06f,1.6f),0x747668);
                 Bond(s<0?-10.15f:3.75f,6.4f,-.54f,8,911+s);
-                Beam(P(s*6.95f,2.27f,.28f),P(6.53f,.2f,1.79f),0xD0A26F);
+                Beam(P(s*6.95f,2.27f,.28f),P(6.53f,.2f,1.79f),0xB4AA92);
                 for(int k=0;k<13;k++){
                     float x=s*(3.97f+.496f*k),r=R(53+k*9+s);
-                    Beam(P(x,2.42f,.28f),P(.488f,.16f,1.76f),r<.54f?0x746B45:0x965C42);
-                    if(r<.54f)Beam(P(x,2.36f-.44f*r,-.63f),P(.42f,.17f+.88f*r,.097f),0x768048);
+                    Beam(P(x,2.42f,.28f),P(.488f,.16f,1.76f),r<.54f?0x747758:0x9A9581);
+                    if(r<.54f)Beam(P(x,2.36f-.44f*r,-.63f),P(.42f,.17f+.88f*r,.097f),0x718254);
                 }
-                for(int z=-1;z<=1;z+=2){
-                    Beam(P(s*2.23f,4.56f,z*.98f),P(.34f,1.45f,.34f),teak);
-                    Beam(P(s*1.04f,4.56f,z*.98f),P(.24f,1.45f,.24f),0x9B4331);
-                    Beam(P(s*2.23f,4.96f,z*.98f),P(.65f,.19f,.49f),limestone);
-                }
+                // Recessed panels and squared pilasters make the weathered
+                // pale gate readable even under the cooler rain lighting.
+                Beam(P(s*2.64f,1.81f,-1.33f),P(1.08f,2.76f,.16f),0xBFC1B6);
+                Beam(P(s*2.64f,1.84f,-1.43f),P(.83f,2.24f,.07f),0x777F79);
+                Beam(P(s*2.64f,1.84f,-1.47f),P(.66f,2.07f,.05f),0xA7ACA3);
+                Beam(P(s*2.64f,2.57f,-1.52f),P(.41f,.41f,.064f),limestone,0,0,45);
+                Beam(P(s*2.64f,.37f,-1.37f),P(1.47f,.27f,.4f),0x999D8D);
+                Beam(P(s*1.31f,4.54f,0),P(1.35f,1.54f,1.78f),0xD1D3C8);
+                Beam(P(s*1.77f,4.58f,-.89f),P(.23f,1.53f,.18f),limestone);
+                Beam(P(s*1.21f,4.54f,-.9f),P(.52f,.85f,.12f),0x858D87);
+                Beam(P(s*1.21f,4.54f,-.98f),P(.37f,.7f,.06f),0xA4ABA3);
             }
-            Beam(P(0,-.1f,0),P(7.93f,.7f,3.13f),0x877055);
-            Beam(P(0,.02f,-1.7f),P(3.82f,.28f,.56f),0xB59670);
+            Beam(P(0,-.1f,0),P(7.93f,.7f,3.13f),0x8D9089);
+            Beam(P(0,.02f,-1.7f),P(3.82f,.28f,.56f),0xB4ABA1);
             Beam(P(0,3.52f,0),P(7.98f,.23f,2.98f),limestone);
-            Beam(P(0,3.76f,0),P(7.76f,.26f,2.82f),0x9D5C41);
-            Beam(P(0,5.14f,0),P(5.48f,.25f,2.51f),teak);
-            Beam(P(0,5.28f,0),P(5.6f,.09f,2.62f),limestone);
-            // Glazed ridges run up two concave roof slopes. Lift the gable
-            // corners and outline the silhouette against both rain and foliage.
-            for(int s=-1;s<=1;s+=2){
-                Vector3 Eave(float t)=>P(t*3.11f,5.17f+.45f*Mathf.Pow(t,6),s*1.74f);
-                Vector3 Knee(float t)=>P(t*2.73f,5.49f+.29f*Mathf.Pow(t,6),s*.84f);
-                Vector3 Peak(float t)=>P(t*2.32f,6.13f+.12f*Mathf.Pow(t,6),0);
-                for(int k=-12;k<12;k++){
-                    float a=s*k/12f,b=s*(k+1)/12f;
-                    var tile=Ink(k%2==0?0x426A69:0x35585D);
-                    Quad(Eave(a),Eave(b),Knee(b),Knee(a),tile);
-                    Quad(Knee(a),Knee(b),Peak(b),Peak(a),tile);
-                    Twig(Eave(a),Knee(a),.036f,.035f,0x688783);
-                    Twig(Knee(a),Peak(a),.035f,.033f,0x688783);
-                    Twig(Eave(a),Eave(b),.074f,.074f,limestone,5);
+            Beam(P(0,3.76f,0),P(7.76f,.26f,2.82f),0x888E87);
+            Beam(P(0,3.90f,0),P(4.44f,.18f,2.04f),limestone);
+            Beam(P(0,5.26f,0),P(4.38f,.23f,2.05f),limestone);
+            Beam(P(0,5.57f,0),P(3.34f,.55f,1.49f),0x828882);
+            // Layered ceramic roof, upturned ridgelines and pale stone drip edges.
+            void Canopy(float width,float rise,float depth,float baseY){
+                for(int s=-1;s<=1;s+=2){
+                    Vector3 Eave(float t)=>P(t*width,baseY+.19f*Mathf.Pow(t,6),s*depth);
+                    Vector3 Peak(float t)=>P(t*width*.76f,baseY+rise+.09f*Mathf.Pow(t,6),0);
+                    for(int k=-10;k<10;k++){
+                        float a=s*k/10f,b=s*(k+1)/10f;
+                        Quad(Eave(a),Eave(b),Peak(b),Peak(a),Ink(k%2==0?0x673F34:0x92472E));
+                        Twig(Eave(a),Peak(a),.033f,.03f,0xAF7951);
+                        Twig(Eave(a),Eave(b),.066f,.066f,limestone,5);
+                    }
+                    for(int edge=-1;edge<=1;edge+=2){
+                        Twig(Eave(edge),Peak(edge),.085f,.08f,0xDCD6C4,6);
+                        Twig(Eave(edge),Eave(edge)+P(edge*.21f,.23f,s*.06f),.091f,.019f,limestone,6);
+                    }
+                    Twig(P(0,baseY+rise+.025f,0),Peak(s)+Up*.045f,.1f,.12f,0xE4DDC8,7,true);
                 }
-                for(int edge=-1;edge<=1;edge+=2){
-                    Twig(Eave(edge),Knee(edge),.106f,.091f,0xBD8655,6);
-                    Twig(Knee(edge),Peak(edge),.091f,.12f,0xBD8655,6);
-                    Twig(Eave(edge),Eave(edge)+P(edge*.24f,.29f,s*.08f),.107f,.022f,limestone,6);
-                }
-                Twig(P(0,6.19f,0),Peak(s)+Up*.06f,.11f,.13f,0xD7A766,7,true);
-                Twig(Peak(s),Peak(s)+P(.3f*s,.35f,0),.135f,.025f,limestone,7);
             }
+            Canopy(2.56f,.47f,1.39f,5.25f);
+            Canopy(2.01f,.49f,1.07f,5.82f);
             pose=Matrix4x4.identity;
-            for(int i=0;i<24;i++){
-                var p=frame.MultiplyPoint3x4(P((i%2==0?-1:1)*(3.14f+i*.32f),0,-1.1f-R(813+i)*.61f));
-                Shrub(Ground(p.x,p.z),148+i,.33f+.47f*R(711+i));
+        }
+
+        // Four flights of shallow steps approach a planted octagon. The bronze
+        // offering bowl stays below the projected sight line to the far pavement.
+        private void MemorialCourt()
+        {
+            var p=Ground(0,0);
+            Dab(p,12,12,1,Glade);
+            void Band(float y,float h,float a,float b,int tint,int sides=48)=>
+                Twig(p+Up*y,p+Up*(y+h),a,b,tint,sides,true);
+            Band(-.08f,.18f,9.18f,9.18f,0xD3BEA0);
+            Band(.1f,.11f,8.86f,8.86f,0x997560);
+            Band(.21f,.092f,8.61f,8.61f,0xE9D1AF);
+            // Keep the slope inside the rear edge of each tread on all four axes.
+            Band(.302f,.32f,6.94f,6.58f,0x955236,8);
+            Band(.622f,.99f,6.58f,3.97f,0x74A042,8);
+            Band(1.61f,.14f,4.01f,3.96f,0xE1CBA7,8);
+            Band(1.75f,.08f,3.91f,3.91f,0xAA674B,8);
+            for(int side=0;side<4;side++){
+                pose=Matrix4x4.TRS(p,Quaternion.Euler(0,side*90,0),Vector3.one);
+                for(int k=0;k<10;k++){
+                    float top=.47f+.153f*k;
+                    Beam(P(0,(top+.28f)*.5f,-7.26f+.37f*k),P(2.56f,top-.28f,.388f),k%2==0?0xE2CFAE:0xCFBB9C);
+                }
+                for(int s=-1;s<=1;s+=2){
+                    Beam(P(s*1.31f,1.18f,-5.63f),P(.27f,.32f,4.14f),0xB57751,0,-22.5f);
+                    Beam(P(s*1.31f,1.34f,-5.63f),P(.34f,.11f,4.14f),0xF3DDBA,0,-22.5f);
+                    Beam(P(s*1.31f,.56f,-7.47f),P(.41f,.57f,.45f),0x974F39);
+                    Beam(P(s*1.31f,.9f,-7.47f),P(.5f,.13f,.54f),0xE6CCA0);
+                }
+                pose=Matrix4x4.identity;
             }
+            for(int k=0;k<64;k++){
+                float angle=k*Mathf.PI/32;
+                var d=Radial(angle);
+                if(Mathf.Min(Mathf.Abs(d.x),Mathf.Abs(d.z))<.23f)continue;
+                var at=p+d*7.92f+Up*.53f;
+                Fan(at,.57f,.29f,k%2==0?0x477744:0x689342,k+300,7,false);
+                for(int i=0;i<3;i++)
+                    Rock(at+Radial(angle+2.094f*i)*.26f+Up*.21f,P(.122f,.14f,.12f),k+i,
+                        (k/8)%2==0?0xF3D793:0xCC5752,5);
+            }
+            Band(1.83f,.17f,2.33f,2.3f,0x843E30,16);
+            Band(2,.16f,2.06f,1.88f,0xE3C18E,16);
+            Band(2.16f,.45f,1.4f,1.07f,0x754B34,16);
+            Band(2.61f,.84f,1.07f,1.68f,0xAB6841,24);
+            Band(3.45f,.138f,1.73f,1.73f,0xE5AE62,24);
+            Band(3.588f,.025f,1.48f,1.48f,0x5A392A,24);
+            for(int i=0;i<16;i++){
+                var d=Radial(i*Mathf.PI/8);
+                Twig(p+d*1.22f+Up*2.84f,p+d*1.61f+Up*3.38f,.053f,.107f,0xDA9B5C,5,true);
+            }
+            for(int j=0;j<7;j++){
+                var stick=p+Radial(j*2.4f)*.36f;
+                Twig(stick+Up*3.6f,stick+Up*(4.34f+.19f*R(j)),.032f,.025f,0x982E29,5,true);
+            }
+        }
+
+        private void GardenPalm(Vector3 p,float height,int seed)
+        {
+            var top=p+Up*height+Radial(seed)*.25f;
+            Twig(p-Up*.08f,top,.194f,.097f,0x887458,7,true);
+            for(int j=0;j<7;j++){
+                var ring=Vector3.Lerp(p,top,.12f*j+.10f);
+                Twig(ring,ring+Up*.07f,.194f-j*.013f,.181f-j*.013f,0xB0976A,6);
+            }
+            for(int i=0;i<12;i++){
+                var d=Radial(i*2.39996f+seed);
+                var side=P(-d.z,0,d.x);
+                float length=height*(.34f+.13f*R(seed+i));
+                float lift=i%3==0?.78f:.08f;
+                Vector3 Leaf(float t)=>top+d*(length*t)+Up*(length*t*(1.29f+lift-1.54f*t));
+                for(int j=0;j<7;j++){
+                    float t=j/7f;
+                    var stem=Leaf(t);var tip=Leaf(t+.143f);
+                    Twig(stem,tip,.035f,.021f,0x96A44A,3);
+                    float spread=length*(.14f-.074f*t);
+                    int tint=i%2==0?0x488348:0x629A48;
+                    for(int s=-1;s<=1;s+=2)Frond(stem,d*.27f+s*spread*side,-.22f,.122f,tint);
+                }
+            }
+            Dab(p,1.48f,1.57f,.69f);
+        }
+
+        private void GateApproach()
+        {
+            var basePoint=P(0,1.435f,-31);
+            // The ornamental approach crosses the water beyond the lawn. It
+            // has pale stone and no chevrons, unlike every playable walk.
+            Beam(basePoint-Up*1.10f,P(20.7f,2.2f,3.66f),0x837868);
+            Beam(P(0,1.112f,-36.6f),P(4.86f,.59f,9.94f),0xA39D8B);
+            Beam(P(0,1.423f,-36.6f),P(5.1f,.105f,9.94f),0xC3BCAB);
+            for(int s=-1;s<=1;s+=2){
+                Beam(P(s*2.33f,1.95f,-37),P(.17f,.13f,8.6f),0xC7C4B4);
+                for(int j=0;j<=10;j++){
+                    float z=-32.7f-j*.86f;
+                    Beam(P(s*2.33f,1.75f,z),P(.185f,.66f,.2f),0xADAFA1);
+                    if(j%2!=0)continue;
+                    Beam(P(s*2.33f,2.11f,z),P(.29f,.145f,.29f),0xE3DAC8);
+                    Beam(P(s*2.01f,.51f,z),P(.59f,1.64f,.52f),0x838477);
+                }
+            }
+            GalleryGate(Matrix4x4.TRS(basePoint,Quaternion.identity,Vector3.one*.95f));
+            for(int s=-1;s<=1;s+=2){
+                for(int j=0;j<4;j++){
+                    var p=Ground(s*3.76f,-22.23f-j*1.82f);
+                    Shrub(p,447+j,.82f);
+                    Fan(p+Up*.64f,.51f,.28f,j%2==0?0xBC5348:0xE8BA49,427+j,7,false);
+                }
+                for(int i=0;i<6;i++){
+                    var p=Ground(s*(4.7f+i*2.23f),-42f);
+                    GardenPalm(p,3.73f+.27f*(i%2),127+i);
+                }
+            }
+        }
+
+        // Low flowers and clipped shrubs shape the formal lawns. The paths
+        // between them are the game's own; these never create additional links.
+        private void CourtGarden(Vector3 p,int seed)
+        {
+            Dab(p,4.1f,2.04f,.86f,Glade);
+            Beam(p+Up*.1f,P(4.7f,.37f,1.91f),0xD1C3A8);
+            Beam(p+Up*.306f,P(4.39f,.115f,1.67f),0x56523C);
+            for(int j=0;j<14;j++){
+                var root=p+P((j%7-3)*.579f,.36f,j<7?-.39f:.39f);
+                Fan(root+Up*.21f,.51f,.23f,0x4C7839,seed+j,7,false);
+                for(int k=0;k<3;k++){
+                    var pos=root+Radial(j+2.094f*k)*.17f+Up*(.35f+.13f*R(seed+j+k));
+                    Rock(pos,P(.113f,.134f,.118f),seed+j+k,(j+seed)%3==0?0xF5DAA3:0xD95655,5);
+                }
+            }
+        }
+
+        private void ParkTown(Vector3 p,int k)
+        {
+            // Distant residential eaves frame the park without crowding the paths.
+            float h=2.48f+1.49f*R(437+k);
+            int tile=k%3==0?0x74443B:k%3==1?0x746F61:0xA4563D;
+            Beam(p+Up*(h*.5f-.3f),P(4.96f,h+.6f,3.44f),k%3==1?0xD5BB91:0xE1D7BD);
+            for(int side=-1;side<=1;side+=2){
+                Beam(p+P(0,h+.17f,side*.96f),P(5.5f,.17f,2.29f),tile,0,side*26);
+                Beam(p+P(1.47f*side,1.49f,-1.75f),P(.94f,1.08f,.09f),0x3F5856);
+                Beam(p+P(1.47f*side,2.07f,-1.79f),P(1.21f,.11f,.32f),0xF1DAA9);
+            }
+            Beam(p+P(0,h+.69f,0),P(5.61f,.15f,.23f),0x6D4A40);
+            Beam(p+P(0,.95f,-1.77f),P(.97f,2.06f,.09f),0x6C4938);
         }
 
         private void GardenProps()
         {
-            Vector2[] row={new(53,20),new(48,24),new(42,28),new(36.5f,31),new(12,42),new(6,43),
-                new(26,-9),new(14,-20),new(20,-18),new(49,-20),new(44,-26),new(38,-32)};
-            for(int i=0;i<row.Length;i++){
-                var a=row[i];
-                GalleryHouse(a.x,a.y,i<4?32:i<6?5:i<9?-15:125,i>=6,i);
+            MemorialCourt();
+            GateApproach();
+            Flush("Central memorial, stone pavilion and ceremonial approach");
+            Vector2[] beds={new(29,23),new(-31,-24),new(27,-22),new(-27,22),
+                new(26,-7),new(-26,7),new(1,25)};
+            for(int i=0;i<beds.Length;i++)
+                CourtGarden(Ground(beds[i].x,beds[i].y),i*93+7);
+            for(int s=-1;s<=1;s+=2){
+                for(int i=0;i<4;i++)GardenPalm(Ground(s*(4.6f+i*2.18f),26.7f),4.58f+i*.15f,47+i*23);
+                for(int i=0;i<12;i++)ParkTown(Ground(s*(55.8f+1.35f*R(412+i)),i*7.51f-42),76+i);
             }
-            var gateFrame=Matrix4x4.TRS(Ground(-12,42.8f),Quaternion.Euler(0,6,0),Vector3.one);
-            GalleryGate(gateFrame);
-            var toGate=gateFrame.inverse;
-            // Terraced planting beds with alternating brick bonds; no reconstruction.
-            Vector2[] beds={new(-41,32),new(-29,21),new(-21,23),new(-25,16),new(-34,40),
-                new(-38,36),new(-51,18),new(-55,9),new(-8,18),new(-18,15)};
-            for(int i=0;i<beds.Length;i++){
-                var a=beds[i];var p=Ground(a.x,a.y);
-                Dab(p,4.3f,3.52f,.89f,Glade);
-                pose=Matrix4x4.TRS(p,Quaternion.Euler(0,(i*17%26)-11,0),Vector3.one);
-                Beam(P(0,.24f,0),P(4.91f,.57f,2.44f),0x655441);
-                for(int j=-1;j<=1;j+=2){
-                    for(int h=0;h<3;h++)for(int k=-3;k<=3;k++)
-                        Beam(P(k*.789f+h%2*.154f,h*.224f+.095f,j*1.29f),P(.767f,.204f,.32f),
-                            (h+k)%3==1?0xB66741:0x994A34);
-                    Beam(P(j*2.69f,.24f,0),P(.31f,.71f,2.65f),0x9A4D39);
-                }
-                pose=Matrix4x4.identity;
-                Tree(p+Up*.49f,3.1f+i%3*.5f,18+i,true);
-                for(int k=0;k<9;k++)Shrub(p+P((k%5-2)*.83f,.52f,k%2==0?.64f:-.61f),i*31+k,.47f);
-            }
-            Flush("Brick gate, lantern street and exhibition gardens");
+            for(int i=-8;i<=8;i++)
+                ParkTown(Ground(i*6.4f,49.2f+R(716+i)*2f),110+i);
+            Flush("Avenues, landscaped beds and neighbourhood eaves");
+
             bool Open(float x,float z,float r){
                 int i=Mathf.RoundToInt(x*2)+GCenter,j=Mathf.RoundToInt(z*2)+GCenter;
                 return i<0||j<0||i>=GSize||j>=GSize||grid.dist[i+j*GSize]>r*r;
             }
             bool Outside(float x,float z,float r){
-                Vector2 p=new(x,z);
-                var local=toGate.MultiplyPoint3x4(P(x,0,z));
-                if(Mathf.Abs(local.x)<10.2f+r&&Mathf.Abs(local.z)<1.83f+.74f*r)return false;
-                foreach(var b in row)if((p-b).sqrMagnitude<r*r)return false;
-                foreach(var b in beds)if((p-b).sqrMagnitude<r*r*.74f)return false;
+                if(x*x+z*z<(11+r)*(11+r))return false;
+                if(Mathf.Abs(x)<12+r&&(Mathf.Abs(z+32)<11+r||Mathf.Abs(z-26)<3+r))return false;
+                foreach(var b in beds)
+                    if(Mathf.Abs(x-b.x)<2.4f+r&&Mathf.Abs(z-b.y)<1+r)return false;
                 return true;
             }
-            for(int k=0;k<690;k++){
+            // Preserve a clear silhouette above all 60 markers and their
+            // projected camera footprint, even on the two dry-only links.
+            for(int k=0;k<815;k++){
                 int seed=103+k*31;
-                float x=R(seed)*121-60,z=R(seed+1)*115-55,h=3.09f+R(seed+2)*3.31f;
-                if(Channel(x,z)<8||!Outside(x,z,4.6f)||!Open(x,z,4.2f)||
-                    !Open(x+.17f*h,z+.73f*h,4)||!Open(x+.31f*h,z+1.49f*h,4))continue;
-                Tree(Ground(x,z),h,seed,k%5==0);
-                if(points.Count>55000)Flush("Shade trees");
+                float x=R(seed)*106-53,z=R(seed+1)*96-50,h=3.16f+R(seed+2)*3.19f;
+                if(Channel(x,z)<4.25f||!Outside(x,z,2.2f)||!Open(x,z,4.32f)||
+                    !Open(x+.17f*h,z+.73f*h,4.3f)||!Open(x+.31f*h,z+1.49f*h,4.29f))continue;
+                if(k%6==0)GardenPalm(Ground(x,z),h,seed);
+                else Tree(Ground(x,z),h,seed+(seed%4==1?1:0),k%5==0);
+                if(points.Count>53000)Flush("Canopy over the gardens");
             }
-            if(points.Count>0)Flush("Broadleaf clusters");
-            for(int k=0;k<4010;k++){
-                int s=235+k*19;float x=R(s)*114-57,z=R(s+1)*102-51;
-                if(k%4==0)x=.91f*z-3+2.67f*Mathf.Sin(z*.134f)+(k%8==0?-1:1)*(5.7f+R(s+4)*1.87f);
-                if(!Open(x,z,2.16f)||!Outside(x,z,3.3f))continue;
+            if(points.Count>0)Flush("Moat tree line");
+            for(int k=0;k<4900;k++){
+                int s=235+k*19;float x=R(s)*111-55.5f,z=R(s+1)*99-52;
+                if(!Open(x,z,2.34f)||!Outside(x,z,.57f))continue;
                 var p=Ground(x,z);
-                if(p.y<.14f)continue;
-                if(Channel(x,z)<7.5f)Grass(p,s,.59f+R(s+5)*.71f,true);
-                else if(k%7==1&&Open(x,z,2.92f))Shrub(p,s,.43f+.57f*R(s+4));
-                else if(k%5==2)Rock(p,P(.24f,.19f,.23f),s,0x927E6C,5);
-                else Grass(p,s,.21f+R(s+4)*.197f);
-                if(points.Count>54000)Flush("Reeds and flowering banks",false);
+                if(p.y<.207f){
+                    // Short pads float on the moat, not on the bridges.
+                    if(k%4==0&&Channel(x,z)>1.6f&&Open(x,z,3.93f)){
+                        var leaf=P(x,.349f,z);
+                        Twig(leaf,leaf+Up*.021f,.37f,.38f,0x4B8461,8,true);
+                        if(k%12==0)Rock(leaf+Up*.063f,P(.138f,.129f,.138f),s,0xF4B3B0,6);
+                    }
+                    continue;
+                }
+                if(Channel(x,z)<4.65f)Grass(p,s,.32f+R(s+5)*.37f,true);
+                else if(k%5==1&&Open(x,z,3.05f))Shrub(p,s,.4f+.62f*R(s+4));
+                else if(k%7==2)Rock(p,P(.24f,.19f,.23f),s,0x978775,5);
+                else Grass(p,s,.18f+R(s+4)*.15f);
+                if(points.Count>54000)Flush("Water gardens and lawns",false);
             }
-            if(points.Count>0)Flush("Verge details",false);
+            if(points.Count>0)Flush("Banks and verge",false);
         }
     }
 }

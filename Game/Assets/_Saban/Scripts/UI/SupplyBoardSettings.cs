@@ -76,7 +76,9 @@ namespace Saban.UI
             windowValue.text=full?"Toàn màn hình":"Cửa sổ";
         }
         private void UpdateSettingsHotkey(){
-            if((!play.gameObject.activeSelf&&!SettingsOpen)||Keyboard.current?.escapeKey.wasPressedThisFrame!=true)return;
+            if(Keyboard.current?.escapeKey.wasPressedThisFrame!=true)return;
+            if(mapDrawer!=null&&mapDrawer.gameObject.activeInHierarchy){mapDrawer.gameObject.SetActive(false);return;}
+            if(!play.gameObject.activeSelf&&!SettingsOpen)return;
             if(SettingsOpen){
                 if(leaveConfirmation.gameObject.activeSelf)ShowLeave(false);
                 else CloseSettings();

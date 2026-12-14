@@ -197,7 +197,7 @@ namespace Saban.UI
             folkPrompt.fontSize=v.MiniOnly?18:15;
             folkPrompt.alignment=v.MiniOnly?TextAlignmentOptions.Center:TextAlignmentOptions.MidlineLeft;
             PlaceCardPart(folkPrompt.rectTransform,16,v.MiniOnly?1:45,622,v.MiniOnly?68:34);
-            if(v.MiniOnly){
+            if(v.MiniOnly||v.RequireMiniReady){
                 bool pending=simultaneous&&(!ready||elapsed<0||v.MiniId==0);
                 bool playing=miniMine&&ready&&elapsed>=0&&elapsed<v.CurrentMiniDuration;
                 arenaClock.text=pending?"Chuẩn bị":ready?folkTime.text:"";

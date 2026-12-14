@@ -29,7 +29,7 @@ namespace Saban.UI
         {
             firstCueProofPassed=false;
             if(session.Online||!isolateLessons||
-                !new[]{"roll","fork","deliver","album","quiet"}.Contains(mode)){
+                !new[]{"roll","fork","deliver","album","quiet","preview-space","preview-click"}.Contains(mode)){
                 Debug.LogError("[First turn] Expected roll, fork, deliver, album or quiet in offline proof.");yield break;
             }
             proofPointer=Vector2.zero;
@@ -41,7 +41,32 @@ namespace Saban.UI
             Refresh();
             yield return new WaitForSecondsRealtime(.75f);
             if(!CueMatches("Space · Gieo",mode+"-fresh"))yield break;
-            if(mode=="fork"){
+            if(mode=="preview-space"||mode=="preview-click"){
+                var policy=InputSystem.settings.backgroundBehavior;
+                InputSystem.settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
+                var keyboard=InputSystem.AddDevice<Keyboard>();
+                try{
+                    InputSystem.EnableDevice(keyboard);keyboard.MakeCurrent();
+                    yield return null;
+                    InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.LeftCtrl));
+                    yield return null;yield return null;
+                    if(!boardWorld.Exploring||!roll.Button.interactable||v.RollSerial!=0){
+                        Debug.LogError("[First turn] Ctrl preview did not leave the valid roll control available.");yield break;
+                    }
+                    InputSystem.QueueStateEvent(keyboard,new KeyboardState());
+                    yield return null;
+                    if(mode=="preview-space"){
+                        InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.Space));
+                        yield return null;yield return null;
+                    }else roll.Button.onClick.Invoke();
+                    if(v.RollSerial!=1||!session.ShowingRoll||boardWorld.Exploring){
+                        Debug.LogError($"[First turn] {mode} did not close preview and submit exactly one roll.");yield break;
+                    }
+                }finally{
+                    InputSystem.RemoveDevice(keyboard);
+                    InputSystem.settings.backgroundBehavior=policy;
+                }
+            }else if(mode=="fork"){
                 int at=p.Node;
                 var policy=InputSystem.settings.backgroundBehavior;
                 InputSystem.settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;

@@ -16,7 +16,14 @@ namespace Saban.Combat
             Vector2 p=cells[a],q=cells[b],d=q-p,side=new Vector2(d.y,-d.x).normalized;
             int steps=Mathf.Max(6,Mathf.CeilToInt(d.magnitude*2));
             var path=new Vector2[steps+1];
-            float bend=a/15==b/15?.32f:a==13&&b==18?2.7f:0;
+            // Keep crossings straight. On land, bow the two sides of a
+            // fork apart rather than folding them back on top of each other.
+            float bend=(a,b) switch {
+                (0,15) or (13,18) or (33,46) or (34,45)=>0,
+                (6,7)=>.90f,(15,28)=>-1.26f,(15,16)=>-.41f,(18,19)=>-.55f,
+                (30,33)=>.12f,(41,20)=>-.28f,(49,13)=>.45f,(57,13)=>-.73f,(45,46)=>-1.62f,
+                _=>Mathf.Sin(a*2.07f+b*.71f)*Mathf.Min(2.30f,d.magnitude*.134f)
+            };
             for(int i=1;i<steps;i++){
                 float t=i/(float)steps;
                 path[i]=p+d*t+side*(bend*Mathf.Sin(t*Mathf.PI));
@@ -28,34 +35,95 @@ namespace Saban.Combat
         private static float Ramp(float v,float low,float high)=>
             Mathf.SmoothStep(0,1,Mathf.InverseLerp(low,high,v));
 
+        // An original, meandering channel, not a reconstruction. Left and
+        // right banks vary separately; land continues out to the horizon.
+        private static float Channel(float z)=>7.5f*Mathf.Sin((z+1)*.096f)-1.65f*Mathf.Sin((z-6)*.17f);
+        private static float BankWidth(float z,int side)=>6.08f+1.39f*Mathf.Cos(z*.175f+.27f)
+            +.64f*Mathf.Sin(z*.39f+side)+.48f*Mathf.Sin(z*.68f+side*.4f)+.33f*Mathf.Sin(z*.235f*side);
+        private static float Shore(int side,float z)=>Channel(z)+side*BankWidth(z,side);
         private static float TideBench(float x,float z)
         {
-            float north=Ramp(z,-6.5f,6.5f),east=Ramp(x,-6.5f,6.5f);
-            return .63f+.12f*north+2.03f*east*north-.105f*east*(1-north);
+            float ridge=Ramp(Mathf.Max(Mathf.Abs(x)-54,Mathf.Abs(z)-46),0,21);
+            float cover=Ramp(Mathf.Abs(x-Channel(z)),8,22);
+            return .78f+2.12f*Ramp(x,18,33)*Ramp(z,4,19)
+                +1.29f*Ramp(-x,26,39)*Ramp(z,13,33)
+                +cover*ridge*(2.2f+7.2f*Mathf.PerlinNoise(12+x*.043f,9+z*.037f));
         }
 
-        private static float TidalHeight(float x,float z)
+        private static float Riverbed(int x,int z)
         {
-            float ax=Mathf.Abs(x),az=Mathf.Abs(z),bench=TideBench(x,z);
-            float bank=Ramp(ax,3.2f+.79f*Mathf.Sin(z*.28f+x*.81f),7);
-            float creek=Ramp(az,2.6f+1.04f*Mathf.Sin(x*.23f+z*.74f),7);
-            float height=Mathf.Lerp(-.79f,bench,Mathf.Min(bank,creek));
-            float sand=(1-Ramp(Mathf.Abs(z+20+.10f*x),.94f,2.32f))*(1-Ramp(ax,4.8f,7f));
-            height=Mathf.Lerp(height,.088f,sand);
-            // Tidal pools stay inside the south-eastern ring, clear of every playable space.
-            float inlet=new Vector2((x-26)*.86f,z+26).magnitude+.67f*Mathf.Sin(x*.93f+z*.37f);
-            height-=.73f*(1-Ramp(inlet,5.4f,9.1f));
-            float outer=Mathf.Max(ax,az);
-            height+=Ramp(outer,46,52)*(.42f+.62f*Mathf.Sin(x*.38f+z*.24f))*bank*creek;
-            return Mathf.Lerp(height,-1.25f,Ramp(outer,50+3*Mathf.Sin(x*.31f+z*.23f),62));
+            float dx=x-Channel(z);
+            float bank=Mathf.Abs(dx)-BankWidth(z,dx<0?-1:1);
+            float h=Mathf.Lerp(-1.20f,TideBench(x,z),Ramp(bank,-2.28f,2.10f));
+            // The low-tide walk is part of the bed, never a floating deck.
+            float bar=(1-Ramp(Mathf.Abs(z+18),2,4))*(1-Ramp(bank,0,3.4f));
+            return Mathf.Lerp(h,.086f,bar);
+        }
+
+        private const int BankExtent=64;
+        private float[,] bankHeights;
+        private float TidalHeight(int x,int z)=>Mathf.Abs(x)<=BankExtent&&Mathf.Abs(z)<=BankExtent
+            ?bankHeights[x+BankExtent,z+BankExtent]:Riverbed(x,z);
+
+        private void GradeBanks(Vector2[] cells)
+        {
+            const int size=BankExtent*2+1;
+            bankHeights=new float[size,size];
+            for(int x=-BankExtent;x<=BankExtent;x++)
+                for(int z=-BankExtent;z<=BankExtent;z++)
+                    bankHeights[x+BankExtent,z+BankExtent]=Riverbed(x,z);
+            // Leave enough level ground for the whole marker, including
+            // the neighbouring mesh vertices used for triangle sampling.
+            foreach(var p in cells){
+                int x0=Mathf.RoundToInt(p.x),z0=Mathf.RoundToInt(p.y);
+                float y=TideBench(p.x,p.y);
+                for(int x=x0-4;x<=x0+4;x++)
+                    for(int z=z0-4;z<=z0+4;z++){
+                        float t=Ramp((p-new Vector2(x,z)).magnitude,3,4.2f);
+                        var old=bankHeights[x+BankExtent,z+BankExtent];
+                        bankHeights[x+BankExtent,z+BankExtent]=Mathf.Lerp(y,old,t);
+                    }
+            }
         }
 
         public float TideRoadY(Vector2 p)
         {
-            float cross=Mathf.Min(Mathf.Abs(p.x),Mathf.Abs(p.y));
-            if(cross>=7.24f||Mathf.Abs(p.y+20+.1f*p.x)<2.15f)
-                return Ground(p.x,p.y).y;
-            return TideBench(p.x,p.y)+.11f*(1-Ramp(cross,5.95f,7.24f));
+            // Both banks meet the two bridges and the ferry at the same height.
+            // Keep a wide allowance for side-by-side pawns on the walk surface.
+            float crossing=Mathf.Abs(p.y-8)<1.93f?5:
+                Mathf.Abs(p.y-32)<1.93f?2:Mathf.Abs(p.y+32)<1.93f?-1.5f:1000;
+            float span=Mathf.Abs(p.x-crossing);
+            float soil=Ground(p.x,p.y).y;
+            return span>=9.21f?soil:Mathf.Max(soil,.78f+.21f*(1-Ramp(span,5.8f,9.2f)));
+        }
+
+        // A narrow, continuous ribbon, rather than a water plane around
+        // islands. The mesh carries the real, bending bank edges to the shader.
+        private Mesh RiverWater()
+        {
+            const int reach=124,cols=5;
+            var vertices=new Vector3[(reach*2+1)*cols];
+            var colors=new Color32[vertices.Length];
+            var faces=new int[reach*2*(cols-1)*6];
+            int index=0;
+            for(int z=-reach;z<=reach;z++){
+                float mid=Channel(z);
+                int at=(z+reach)*cols;
+                vertices[at]=P(mid-19,0,z);
+                vertices[at+1]=P(Shore(-1,z),0,z);
+                vertices[at+2]=P(mid,0,z);
+                vertices[at+3]=P(Shore(1,z),0,z);
+                vertices[at+4]=P(mid+19,0,z);
+                colors[at+1]=colors[at+3]=new Color32(255,0,0,0);
+                if(z==reach)break;
+                for(int k=at;k<at+cols-1;k++){
+                    faces[index++]=k;faces[index++]=k+cols;faces[index++]=k+1;
+                    faces[index++]=k+1;faces[index++]=k+cols;faces[index++]=k+cols+1;
+                }
+            }
+            var mesh=new Mesh{name="Bạch Đằng • river ribbon",vertices=vertices,colors32=colors,triangles=faces};
+            mesh.RecalculateNormals();
+            return mesh;
         }
 
         public static ValleyArt PaintEstuary(Transform parent,Shader shader,Vector2[] spaces,
@@ -64,15 +132,16 @@ namespace Saban.Combat
             var art=new GameObject("Bạch Đằng • tidal port").AddComponent<ValleyArt>();
             art.transform.SetParent(parent,false);
             art.tidal=true;
+            art.GradeBanks(spaces);
             art.Initialise(shader);
             for(int i=0;i<spaces.Length;i++){
                 foreach(int j in links[i]){
                     var path=route(i,j);
                     for(int k=1;k<path.Length;k++)art.Trail(path[k-1],path[k],1.43f);
-                    if(i/15!=j/15&&i!=13&&i!=33)art.Crossing(path,false);
+                    if((i==0&&j==15)||(i==34&&j==45))art.Crossing(path,false);
                 }
             }
-            art.Flush("Four timber crossings");
+            art.Flush("Two timber bridges");
             art.PortDistricts(spaces,links);
             var flood=route(13,18);var ebb=route(33,46);
             art.Crossing(flood,true);
@@ -83,14 +152,7 @@ namespace Saban.Combat
             art.Gate(flood,true);
             art.CollectShells(ebb);
             art.ebbOnly=art.Flush("Ebb • sandbar open, ferry closed",true,null,false);
-            var surface=new Mesh{
-                name="Brackish water",
-                vertices=new[]{P(-210,0,-210),P(-210,0,210),P(210,0,210),P(210,0,-210)},
-                triangles=new[]{0,1,2,0,2,3},
-                colors32=new Color32[4]
-            };
-            surface.RecalculateNormals();
-            art.tideSurface=art.Attach(surface,art.timber,false,null);
+            art.tideSurface=art.Attach(art.RiverWater(),art.timber,false,null);
             art.Finish();
             art.SetEstuaryTide(true);
             return art;
@@ -115,7 +177,7 @@ namespace Saban.Combat
             int count=0;
             for(int k=1;k<path.Length;k++){
                 Vector2 p=path[k],q=path[k-1];
-                if(Mathf.Min(Mathf.Abs(p.x),Mathf.Abs(p.y))>7.45f)continue;
+                if(k<=4||k>=path.Length-4)continue;
                 Vector2 d=(p-q).normalized;
                 Vector3 side=At(new Vector2(d.y,-d.x));
                 float len=(p-q).magnitude,ya=Mathf.Atan2(d.x,d.y)*Mathf.Rad2Deg;
@@ -123,7 +185,7 @@ namespace Saban.Combat
                 Vector3 pos=At((p+q)*.5f,(a+b)*.5f);
                 float tilt=-Mathf.Atan2(b-a,len)*Mathf.Rad2Deg;
                 float width=ferry?1.72f:1.42f;
-                bool onboard=ferry&&Mathf.Abs(pos.x)<3.71f;
+                bool onboard=ferry&&Mathf.Abs(pos.x-Channel(pos.z))<3.71f;
                 int wood=(k%5) switch{0=>0xB7834D,2=>0x956139,3=>0xAA7048,_=>0xAE7F51};
                 if(onboard)wood=k%3==0?0xC16B42:0xCC8F4D;
                 Beam(pos-Up*.071f,P(2*width,.144f,len+.047f),wood,ya,tilt);
@@ -146,7 +208,7 @@ namespace Saban.Combat
         private void MooredFerry(Vector2[] path)
         {
             int middle=1;
-            for(int i=2;i<path.Length-1;i++)if(Mathf.Abs(path[i].x)<Mathf.Abs(path[middle].x))middle=i;
+            for(int i=2;i<path.Length-1;i++)if(Mathf.Abs(path[i].x-Channel(path[i].y))<Mathf.Abs(path[middle].x-Channel(path[middle].y)))middle=i;
             Vector2 p=path[middle],d=(path[middle+1]-path[middle-1]).normalized;
             float yaw=Mathf.Atan2(-d.y,d.x)*Mathf.Rad2Deg;
             pose=Matrix4x4.TRS(At(p),Quaternion.Euler(0,yaw,0),Vector3.one);

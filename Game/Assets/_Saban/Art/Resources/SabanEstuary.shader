@@ -60,26 +60,29 @@ Shader "Saban/Estuary"
                 if (water)
                 {
                     float t=_Time.y;
-                    float2 flow = p*float2(.014,.085)+float2(.006,-.008)*t + big.gr*.035;
+                    // Red is a bank-distance gradient from the curved river mesh.
+                    // Keep the water readable as one current through the bends.
+                    float2 flow = p*float2(.024,.096)+float2(.001,-.018)*t + mid.gr*.042;
                     half4 wake = Brush(flow);
                     half4 crest = Brush(flow*float2(.58,1.42)+float2(.04,.024)*t);
                     half ripple = wake.r*.48 + crest.b*.22 + mid.g*.30;
                     half shine = smoothstep(.72,.92,ripple + .16*(wake.g-.5));
-                    half edge = 1-smoothstep(.3,2.3,abs(min(abs(p.x),abs(p.y))-4.7) + .43*mid.g);
-                    color = lerp(half3(.067,.292,.344),half3(.214,.596,.571),.45*big.r+.55*ripple);
-                    color += half3(.034,.092,.083)*edge + half3(.37,.325,.234)*shine;
+                    half edge = smoothstep(.54,.97,i.color.r+.115*(mid.g-.5));
+                    color = lerp(half3(.084,.252,.268),half3(.317,.563,.493),.45*big.r+.55*ripple);
+                    color += half3(.138,.128,.068)*edge + half3(.37,.325,.234)*shine;
                     color += half3(.042,.081,.083)*(ripple-.31);
                 }
                 else if (_Ground>.5)
                 {
                     half4 mask = SAMPLE_TEXTURE2D(_Wash, sampler_Wash, (p+64)/128);
+                    mask *= 1-smoothstep(56,63,max(abs(p.x),abs(p.y)));
                     shade = mask.a;
                     half warmth = saturate(.57*big.g + .43*mid.g + grain);
                     half3 grass = lerp(half3(.166,.328,.233),half3(.62,.67,.326),warmth);
                     half wet = 1-smoothstep(_Tide+.015,_Tide+.47,i.world.y+grain*.77);
-                    half flats = smoothstep(6,12,p.x)*smoothstep(6,12,-p.y);
+                    half flats = smoothstep(3,19,p.x)*smoothstep(4,19,-p.y)*(1-smoothstep(25,44,p.x+mid.g*6));
                     half3 silt = lerp(half3(.304,.343,.276),half3(.77,.679,.447),warmth);
-                    color = lerp(grass,silt,saturate(flats*.78 + wet + (1-n.y)*3.6));
+                    color = lerp(grass,silt,saturate(flats*.51 + wet + (1-n.y)*3.6));
                     color = lerp(color,half3(.29,.398,.34),wet*.64);
                     half raised = smoothstep(1.3,2.57,i.world.y);
                     color = lerp(color,color*half3(1.23,1.09,.91),raised*big.b);

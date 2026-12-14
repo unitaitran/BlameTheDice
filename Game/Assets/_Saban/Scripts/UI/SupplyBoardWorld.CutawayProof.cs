@@ -37,10 +37,15 @@ namespace Saban.UI
                     seenPawns++;
                 }
 
-                foreach(int fork in new[]{21,32,50}){
+                for(int i=0;i<Squares.Length;i++){
+                    if(!CutawayVisible(World(Squares[i],TileLift(i)+.12f))){
+                        report=$"Overview scenery covers walking marker {i}.";return false;
+                    }
+                }
+                foreach(int fork in new[]{4,13,21,32,41,50}){
                     var exits=SupplyRoomRules.Next(visualMap,fork,state.Round);
                     if(exits.Length<2){report=$"Expected a split at tile {fork}.";return false;}
-                    var aim=FrameGalleryFork(fork,exits);
+                    var aim=FrameMuseumFork(fork,exits);
                     var offset=CloseOffset.normalized*galleryForkRadius;
                     view.transform.SetPositionAndRotation(aim+offset,Quaternion.LookRotation(-offset));
                     if(!CutawayVisible(World(Squares[fork],1.32f))){
@@ -60,8 +65,8 @@ namespace Saban.UI
                 galleryForkRadius=oldRadius;
             }
 
-            report=$"{descent}; {ascent}; {gait}; six pawns {seenPawns}/6; fork marker projections {seenForks}/6"+
-                " (camera and terrain checked, not prop occlusion or HUD pixels).";
+            report=$"{descent}; {ascent}; {gait}; six pawns {seenPawns}/6; {Squares.Length} step centers, fork marker projections {seenForks}/12"+
+                " (camera, floor and scenery triangles checked, not HUD pixels).";
             return true;
         }
 
@@ -168,7 +173,7 @@ namespace Saban.UI
                 var point=Vector3.Lerp(cameraPosition,target,i*.01f);
                 if(point.y<World(new Vector2(point.x,point.z),0).y-.09f)return false;
             }
-            return true;
+            return museumTerrain.MuseumSceneryVisible(cameraPosition,target);
         }
     }
 }

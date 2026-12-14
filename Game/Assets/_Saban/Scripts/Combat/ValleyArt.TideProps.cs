@@ -7,56 +7,13 @@ namespace Saban.Combat
     {
         private void PortDistricts(Vector2[] cells,int[][] links)
         {
-            Mooring(-1,30.3f,.75f);Mooring(-1,21.9f,.75f);
-            Mooring(-1,-14.5f,.63f);Mooring(-1,-33f,.63f);
-            Mooring(1,-31.9f,.525f);
-            // Woven roofs, ochre and indigo awnings inside the market and the landing.
-            Vector2[] stalls={
-                new(-15,28),new(-20,29),new(-26,28),new(-31,29),new(-27,21),
-                new(-16,-26),new(-21,-25),new(-26,-24),new(-31,-25),
-                new(-20,-32),new(-26,-31),new(-30,-31),new(-24,-18),
-                new(22,24),new(28,25),new(35,27)
-            };
-            for(int k=0;k<stalls.Length;k++){
-                var spot=stalls[k];var at=Ground(spot.x,spot.y);
-                Dab(at,3.2f,2.11f,.81f);
-                Booth(at,k*7+91);
-            }
-            for(int i=0;i<12;i++){
-                float z=15+i*2.72f;
-                var p=Ground(6.75f,z);
-                if(Mathf.Abs(z-26)<2.5f)continue;
-                for(int row=0;row<3;row++)
-                    for(int j=0;j<3;j++)
-                        Rock(P(5.55f+row*.32f,.08f+row*.73f,z+j*.84f),P(.67f,.99f,.63f),i*7+j+row,((i+j)%2==0)?0x807863:0x797B6D);
-                if(i%2!=0)Twig(p-Up*.28f,p+Up*.68f,.109f,.084f,0x6A5036,6,true);
-            }
-            var pond=Matrix4x4.TRS(P(26,0,-26.6f),Quaternion.Euler(0,-9,0),Vector3.one);
-            PondLiftNet(pond);
-            Flush("Landings, lift net, riverside market and stone embankment");
-
-            // Watercraft move with the water, independently of the solid board.
-            RiverBoat(-2,30.9f,-83,1.02f,true,0xDC923D);
-            RiverBoat(-1.9f,21.7f,85,.94f,false,0xB54A30);
-            RiverBoat(2.3f,36,92,.83f,true,0xCD6236);
-            RiverBoat(-1.6f,41.5f,-97,.84f,false,0xAA4737);
-            RiverBoat(1.8f,14.9f,-79,.78f,false,0x33908C);
-            RiverBoat(2.1f,-32.6f,-89,.9f,true,0xBC5831);
-            RiverBoat(-1.8f,-33.5f,91,.8f,false,0xD89741);
-            RiverBoat(-1.7f,-13.6f,91,.84f,true,0xC95032);
-            RiverBoat(20,.2f,-8,.93f,false,0xC5802F);
-            RiverBoat(-16,-.63f,4,1.12f,true,0xC8442D);
-            RiverBoat(-34,.9f,-7,.88f,false,0x24675F);
-            RiverBoat(39,.3f,11,.82f,true,0xBF6037);
-            riverBoats=Flush("Rattan skiffs and lateen sails",true,null,false);
-
-            // Keep both the stem and its projected crown off every playable link,
-            // including the two that only exist during one of the tides.
+            // The clearances include the shore walks which are closed at
+            // this tide. Screen the projected canopy as well as the trunk.
             var segments=new List<(Vector2 p,Vector2 d,float inv)>();
             for(int i=0;i<cells.Length;i++)
                 foreach(int j in links[i]){
                     var trace=EstuaryCourse(cells,i,j);
-                    int step=5;
+                    const int step=4;
                     for(int k=0;k<trace.Length-1;k+=step){
                         Vector2 d=trace[Mathf.Min(k+step,trace.Length-1)]-trace[k];
                         segments.Add((trace[k],d,1/Mathf.Max(.0001f,d.sqrMagnitude)));
@@ -69,73 +26,183 @@ namespace Saban.Combat
                 }
                 return true;
             }
-            bool FreeOfRoofs(Vector2 p,float r){
-                foreach(var at in stalls)if((p-at).sqrMagnitude<r*r)return false;
+            bool Open(Vector2 p,float r,float h){
+                var tip=new Vector2(.322f,1.43f)*h;
+                for(int i=0;i<=4;i++)
+                    if(!Clear(p+tip*(.25f*i),r+2.04f))return false;
                 return true;
             }
-            for(int k=1;k<=395;k++){
-                int seed=791+k*23;
-                float x=(R(seed)-.5f)*105,z=(R(seed+1)-.5f)*105;
-                Vector2 p=new(x,z);Vector3 at=Ground(x,z);
-                float h=2.6f+R(seed+3)*2.45f;
-                if(at.y<.4f||Mathf.Min(Mathf.Abs(x),Mathf.Abs(z))<8||!FreeOfRoofs(p,4.15f))continue;
-                if(x>0&&z<0&&x<44&&z>-45)continue;
-                if(!Clear(p,2.15f+h*.32f)||!Clear(p+new Vector2(.16f,.72f)*h,1.74f+h*.32f)||
-                    !Clear(p+new Vector2(.32f,1.43f)*h,1.5f+h*.32f))continue;
-                Tree(at,h,seed+((seed%4==1)?1:0),k%3!=0);
-                if(points.Count>56000)Flush("Tamarind groves");
+            // One fishing lift at the sheltered inside bend. The jetty is
+            // planted in the bank, not in a separate decorative pool.
+            var fish=Matrix4x4.TRS(P(Channel(-9.8f),0,-9.8f),Quaternion.Euler(0,-8,0),Vector3.one);
+            PondLiftNet(fish);
+            var fromWorld=fish.inverse;
+            var piers=new List<Vector2>();
+            void Jetty(int bank,float z){
+                Vector2 p=new(Shore(bank,z),z);
+                if(!Open(p,2.55f,3.28f))return;
+                piers.Add(p);
+                Mooring(bank,z,.83f);
             }
-            Flush("Riverside shade");
-            var toPond=pond.inverse;
-            bool OnLanding(float x,float z){
-                var local=toPond.MultiplyPoint3x4(P(x,0,z));
-                return Mathf.Abs(local.x+7)<2.7f&&Mathf.Abs(local.z)<1.58f;
+            Jetty(-1,18);Jetty(-1,39);Jetty(1,40);Jetty(1,-27);Jetty(-1,-27);
+            bool Frontage(Vector2 p,float r){
+                var local=fromWorld.MultiplyPoint3x4(At(p));
+                if(Mathf.Abs(local.x+7)<2.65f+r&&Mathf.Abs(local.z)<1.53f+r)return true;
+                foreach(var pier in piers)
+                    if(Mathf.Abs(p.x-pier.x)<2.4f+r&&Mathf.Abs(p.y-pier.y)<1.4f+r)return true;
+                return false;
             }
-            bool OnJetty(float x,float z)=>Mathf.Abs(x)<8.42f&&
-                (x>0?Mathf.Abs(z+31.9f)<1.87f:
-                Mathf.Abs(z+33)<1.87f||Mathf.Abs(z+14.5f)<1.87f||Mathf.Abs(z-21.9f)<1.87f||Mathf.Abs(z-30.3f)<1.87f);
-            for(int k=0;k<990;k++){
-                int s=k*19+51;
-                float a=R(s)*100-50,b=(R(s+1)<.5f?-1:1)*(4.2f+3.4f*R(s+2));
-                float x=k%2==0?a:b,z=k%2==0?b:a;
-                if(k%5==0){x=26+Mathf.Cos(k)*(6.9f+2*R(s+4));z=-26+Mathf.Sin(k)*(6.3f+2*R(s+5));}
+            var stalls=new List<Vector2>();
+            bool Free(Vector2 p,float r){
+                if(Frontage(p,r*.52f))return false;
+                foreach(var place in stalls)if((p-place).sqrMagnitude<r*r)return false;
+                return true;
+            }
+            // Very different silhouettes at the bends: the village on high
+            // ground, trading stalls below, and a rice terrace by the market.
+            void Place(float x,float z,bool house=false){
+                Vector2 q=new(x,z);
+                if(!Open(q,house?3.12f:2.67f,house?3.65f:2.8f)||!Free(q,5.2f))return;
                 var at=Ground(x,z);
-                if(OnJetty(x,z)||OnLanding(x,z)||at.y<-.24f||at.y>1.05f||!Clear(new Vector2(x,z),2f))continue;
-                float h=.46f+R(s+3)*.91f;
+                stalls.Add(q);
+                Dab(at,3.3f,2.4f,.84f);
+                if(house)RiverHouse(at,stalls.Count);
+                else Booth(at,stalls.Count*11+3);
+            }
+            Place(-40,31,true);Place(-34,32);Place(-44,27);
+            Place(-19,41);Place(5,41,true);Place(11,41);
+            Place(-16,16);Place(36,29,true);Place(41,17,true);Place(40,23);Place(24,17);
+            Place(-28,-2,true);Place(-23,0);Place(-29,-8);Place(-29,-18);
+            Place(-41,-28,true);Place(-32,-33);Place(-52,-14,true);Place(-52,-20);
+            Place(37,-32,true);Place(32,-28);Place(17,-30);Place(40,-13);Place(52,1,true);
+            Flush("Riverside hamlets, moorings and bamboo lift net");
+
+            // Follow the changing current, rather than lining up skiffs along
+            // two perpendicular axes. Floating craft alone follow the water.
+            void Skiff(float z,float offset,float turn,float scale,bool sail,int pigment){
+                float dx=Channel(z+1)-Channel(z-1);
+                var q=new Vector2(Channel(z)+offset,z);
+                if(!Open(q,2.78f*scale,sail?4.91f*scale:1.3f*scale))return;
+                RiverBoat(q.x,q.y,Mathf.Atan2(-2,dx)*Mathf.Rad2Deg+turn,scale,sail,pigment);
+            }
+            Skiff(-47,1.3f,-13,.89f,true,0xD68639);
+            Skiff(-26.9f,-.8f,194,.83f,false,0x9F5131);
+            Skiff(-3.8f,1.3f,-14,.95f,true,0xC6452E);
+            Skiff(.7f,-1.8f,190,.78f,false,0x308680);
+            Skiff(14,-1.46f,-19,.87f,false,0xD79844);
+            Skiff(19.3f,1.46f,202,.91f,true,0xBE4C30);
+            Skiff(25.1f,-.48f,-11,.81f,false,0x326B59);
+            Skiff(39.7f,-.37f,166,.95f,true,0xC97034);
+            Skiff(47.1f,1.47f,21,.91f,false,0xCD5427);
+            riverBoats=Flush("River skiffs and ochre sails",true,null,false);
+
+            // The eastern raised walk and the village gardens have their
+            // own grain. No long decorative strips that resemble extra roads.
+            for(int i=0;i<54;i++){
+                float z=10+i*.31f,x=Shore(1,z)+.86f;
+                var q=new Vector2(x,z);
+                if(!Clear(q,2.6f)||Frontage(q,.6f))continue;
+                var p=Ground(x,z);
+                Rock(p,P(.62f,.56f+.26f*R(67+i),.53f),i+147,i%3==0?0x968E70:0x737B65);
+            }
+            foreach(var farm in new[]{new Vector2(-34,18),new Vector2(-41,3),new Vector2(-38,-31),
+                new Vector2(-24,26),new Vector2(35,19),new Vector2(42,-28),new Vector2(13,-23)}){
+                for(int i=-7;i<=7;i++)
+                    for(int j=-4;j<=4;j++){
+                        var q=farm+new Vector2(i*.58f+j*.19f,j*.61f+Mathf.Sin(i*.27f)*.46f);
+                        if(!Free(q,2.94f)||!Clear(q,2.2f))continue;
+                        var root=Ground(q.x,q.y);
+                        Dab(root,.83f,.62f,.66f,Glade);
+                        int seed=301+i*11+j*39;
+                        for(int n=0;n<4;n++)
+                            Frond(root,Radial(n*1.57f+seed)*.25f,.28f+R(seed+n)*.18f,.055f,
+                                j%3==0?0xD8B348:0xADC15B);
+                    }
+            }
+            Flush("Stone bank and small village rice plots");
+            for(int k=1;k<=960;k++){
+                int seed=791+k*23;
+                float x=(R(seed)-.5f)*144,z=(R(seed+1)-.5f)*132;
+                Vector2 p=new(x,z);Vector3 at=Ground(x,z);
+                float edge=Mathf.Abs(x-Channel(z))-BankWidth(z,x<Channel(z)?-1:1);
+                if(edge<2.64f||!Free(p,4.48f))continue;
+                float h=2.57f+R(seed+3)*2.51f+Ramp(Mathf.Abs(x),49,65)*1.27f;
+                if(!Open(p,h*.41f,h*1.09f))continue;
+                Tree(at,h,seed+((seed%4==1)?1:0),k%3!=0);
+                if(points.Count>56000)Flush("Riparian tree clusters");
+            }
+            if(points.Count>0)Flush("Upland groves");
+            for(int k=0;k<930;k++){
+                int s=k*19+51,sign=k%2==0?1:-1;
+                float z=R(s)*115-57;
+                float x=Shore(sign,z)+sign*(3.4f*R(s+1)-.61f);
+                var at=Ground(x,z);var q=new Vector2(x,z);
+                if(at.y<-.33f||Frontage(q,.44f)||!Clear(q,2.12f))continue;
+                float h=.38f+R(s+3)*.76f;
                 Grass(at,s,h,true);
                 if(k%3!=0){
                     var tip=at+P(.29f*h,h*1.12f,.057f);
                     Twig(at,tip,.021f,.013f,0x839648,3);
                     Twig(tip,tip+P(.16f,h*.24f,0),.062f,.023f,k%4==0?0xC68F4A:0xEAD69F,5,true);
-                }
+                }else Rock(at,P(.26f,.15f,.32f),s,0x8B876A,5);
                 Dab(at,.54f,.38f,.42f);
             }
             Flush("Foxtails and golden reed beds",false);
-            for(int k=1;k<=3000;k++){
+            for(int k=1;k<=3800;k++){
                 int s=4011+k*13;
-                float x=(R(s)-.5f)*99,z=(R(s+1)-.5f)*99;
+                float x=(R(s)-.5f)*118,z=(R(s+1)-.5f)*106;
                 Vector2 p=new(x,z);Vector3 at=Ground(x,z);
-                if(OnJetty(x,z)||OnLanding(x,z)||at.y<.21f||!Clear(p,1.88f)||!FreeOfRoofs(p,2.21f))continue;
-                if(k%8==0&&Clear(p,2.76f))Shrub(at,s,.48f+R(s+2)*.47f);
+                if(at.y<.42f||!Clear(p,1.97f)||!Free(p,2.28f))continue;
+                if(k%8==0&&Clear(p,2.80f))Shrub(at,s,.48f+R(s+2)*.47f);
                 else if(k%5==1||x>0&&z<0&&k%3==1){
                     Dab(at,.45f,.35f,.68f);
                     Rock(at,P(.19f+R(s+8)*.21f,.097f+R(s+5)*.20f,.24f),s,k%2==0?0x9A896E:0x9E9A82,5);
                 }else Grass(at,s,.16f+R(s+2)*.25f);
                 if(points.Count>58000)Flush("Banks and ground cover",false);
             }
-            Flush("Grass tufts and gravel",false);
+            if(points.Count>0)Flush("Grass tufts and gravel",false);
+        }
+
+        private void RiverHouse(Vector3 at,int seed)
+        {
+            pose=Matrix4x4.TRS(at,Quaternion.Euler(0,seed%2==0?-13:12,0),Vector3.one);
+            Beam(P(0,.18f,0),P(4.12f,.67f,2.89f),0x665440);
+            Beam(P(0,1.32f,.15f),P(3.92f,1.69f,2.44f),0xD7AD70);
+            Beam(P(0,.56f,-1.48f),P(4.48f,.22f,1.15f),0x895536);
+            for(int i=-2;i<=2;i++){
+                Beam(P(i,1.37f,-1.45f),P(.118f,1.86f,.13f),0x69402D);
+                if(i==0)continue;
+                Beam(P(i*.74f,1.39f,-1.112f),P(.64f,1.44f,.115f),i%2==0?0x75503C:0x426056);
+                for(int j=-2;j<=2;j++)Beam(P(i*.74f+.114f*j,1.39f,-1.184f),P(.043f,1.34f,.039f),0x8A6142);
+            }
+            for(int sign=-1;sign<=1;sign+=2){
+                Beam(P(0,2.568f,.97f*sign),P(4.94f,.21f,2.25f),0x774132,0,sign*29);
+                for(int i=-11;i<=11;i++){
+                    float x=i*.22f;
+                    Twig(P(x,3.21f,0),P(x,2.11f,sign*1.98f),.115f,.113f,i%4==0?0xAE5938:0x994E35,6,true);
+                }
+                Beam(P(sign*2.11f,3.26f,0),P(.98f,.18f,.23f),0x583B2B,0,0,sign*17);
+                Beam(P(0,2.03f,sign*1.95f),P(4.89f,.20f,.153f),0x5B382C);
+                for(int j=0;j<7;j++){
+                    float h=j*.145f;
+                    Beam(P(sign*1.94f,2.2f+h,.02f),P(.084f,.154f,3.14f-h*3.14f),0x935B37);
+                }
+            }
+            Twig(P(-2.41f,3.21f,0),P(2.41f,3.21f,0),.15f,.15f,0x5B3927,8,true);
+            Basket(P(-1.58f,.67f,-1.67f),0xE2AE43);
+            pose=Matrix4x4.identity;
         }
 
         // These helpers use local coordinates so each prop is assembled once into
         // the district mesh. No independent renderer, rigidbody or update per plank.
-        // A still fishing tableau on the inner pond. Only the skiffs ride the tide;
+        // A still fishing tableau on the river bend. Only the skiffs ride the tide;
         // the platform is rooted into the bed and the lifted weave clears high water.
         private void PondLiftNet(Matrix4x4 frame)
         {
             pose=frame;
             const int cane=0xD9A450,bind=0x6C4531,flax=0xE8CA8D;
             for(int i=0;i<14;i++)
-                Beam(P(-9.13f+i*.33f,.71f,0),P(.319f,.145f,2.41f),i%3==0?0xAC7647:0x976138);
+                Beam(P(-9.13f+i*.33f,.77f,0),P(.319f,.145f,2.41f),i%3==0?0xAC7647:0x976138);
             for(int s=-1;s<=1;s+=2){
                 Beam(P(-7,.579f,s*.87f),P(4.55f,.16f,.14f),0x684331);
                 for(int i=0;i<3;i++){
@@ -147,7 +214,7 @@ namespace Saban.Combat
                 Twig(P(-5.04f,.85f,s*.92f),P(-5.04f,2.64f,s*.07f),.113f,.089f,cane,6,true);
                 Twig(P(-6.24f,.78f,s*.69f),P(-5.04f,2.38f,s*.19f),.08f,.061f,bind,6);
             }
-            var basket=P(-7.29f,.785f,-.61f);
+            var basket=P(-7.29f,.845f,-.61f);
             Basket(basket,0x93C2AE);
             for(int i=0;i<16;i++){
                 float a=i*Mathf.PI/8;
@@ -186,7 +253,7 @@ namespace Saban.Combat
 
         private void Mooring(int bank,float z,float h)
         {
-            var p=P(5.54f*bank,h,z);
+            var p=P(Shore(bank,z),h,z);
             for(int k=0;k<13;k++)
                 Beam(p+P((k-6)*.335f,.01f,0),P(.321f,.168f,2.26f),k%2==0?0x936343:0xAC8455);
             for(int j=-1;j<=1;j+=2){

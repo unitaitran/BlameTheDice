@@ -5,14 +5,14 @@ namespace Saban.Core
     {
         // Coordinates are board units, not measurements of the historical site.
         public static readonly (float X,float Z)[] Cells={
-            (6f,-13f),(3f,-5f),(1f,3f),(-8f,8f),(-14f,18f),(-16f,29f),(-14f,41f),(-9f,52f),
-            (0f,60f),(10f,62f),(19f,55f),(21f,45f),(22f,33f),(23f,18f),(34f,18f),(42f,29f),
-            (50f,41f),(60f,47f),(72f,44f),(81f,34f),(80f,22f),(75f,14f),(71f,7f),(62f,-7f),
-            (54f,-15f),(45f,-15f),(34f,-11f),(23f,-11f),(15f,-14f),(12f,5f),(17f,12f),(16f,22f),
-            (42f,18f),(47f,16f),(51f,10f),(53f,2f),(15f,32f),(13f,42f),(10f,51f),(3f,45f),
-            (49f,32f),(56f,27f),(60f,19f),(59f,8f),(58f,-1f),(67f,13f),(18f,-1f),(11f,-1f),
-            (6f,-1f),(-2f,50f),(-22f,24f),(-25f,36f),(-23f,49f),(-15f,62f),(-5f,70f),(7f,72f),
-            (38f,40f),(45f,54f),(60f,58f),(86f,0f)
+            (6f,-13f),(3f,-5f),(1f,3f),(-9f,7f),(-16f,17f),(-17f,30f),(-15f,43f),(-10f,55f),
+            (-1f,62f),(11f,64f),(19f,56f),(22f,46f),(23f,33f),(23f,18f),(34f,18f),(43f,27f),
+            (52f,41f),(61f,49f),(73f,46f),(81f,34f),(80f,22f),(75f,11f),(72f,0f),(65f,-16f),
+            (54f,-15f),(44f,-19f),(34f,-11f),(23f,-11f),(15f,-15f),(11f,5f),(16f,12f),(16f,23f),
+            (39f,18f),(46f,14f),(49f,8f),(50f,0f),(14f,33f),(12f,43f),(14f,52f),(1f,44f),
+            (47f,32f),(54f,27f),(60f,21f),(55f,9f),(55f,-2f),(68f,13f),(19f,-1f),(12f,-3f),
+            (6f,-2f),(-3f,50f),(-25f,22f),(-29f,35f),(-27f,50f),(-18f,65f),(-7f,75f),(8f,76f),
+            (37f,40f),(44f,56f),(60f,62f),(88f,17f)
         };
         public static (float X,float Z)[] BoardCells(int map)=>map==SupplyRoomRules.CuChiMap?CuChiBoard.Cells:map==SupplyRoomRules.QuangTriMap?QuangTriBoard.Cells:map==SupplyRoomRules.BachDangMap?BachDangBoard.Cells:Cells;
         public static string District(int map,int node)=>map==SupplyRoomRules.CuChiMap?CuChiBoard.District(node):map==SupplyRoomRules.QuangTriMap?QuangTriBoard.District(node):map==SupplyRoomRules.BachDangMap?BachDangBoard.District(node):District(node);

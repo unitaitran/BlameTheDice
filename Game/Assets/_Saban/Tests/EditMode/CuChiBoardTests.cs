@@ -1,6 +1,8 @@
 using System.Linq;
 using NUnit.Framework;
 using Saban.Core;
+using Saban.Combat;
+using UnityEngine;
 
 namespace Saban.Tests
 {
@@ -14,6 +16,31 @@ namespace Saban.Tests
             return game;
         }
 
+        [Test]
+        public void CutawayPetalsStaySeparateAndMissEveryUnrelatedTile(){
+            var cells=SupplyGeometry.BoardCells(Map).Select(p=>new Vector2(p.X,p.Z)).ToArray();
+            var curves=Enumerable.Range(0,cells.Length).SelectMany(a=>
+                SupplyRoomRules.AllNext(Map,a).Select(b=>
+                    (a,b,path:ValleyArt.MuseumCourse(cells,a,b)))).ToArray();
+            // Distances are evaluated on the actual arc samples used for movement.
+            // Compare independent strokes, not the shared throats of a fork.
+            float clearance=float.PositiveInfinity;
+            for(int i=0;i<curves.Length;i++){
+                var (a,b,path)=curves[i];
+                Assert.That(path.First(),Is.EqualTo(cells[a]));
+                Assert.That(path.Last(),Is.EqualTo(cells[b]));
+                foreach(var p in path)
+                    for(int j=0;j<cells.Length;j++)if(j!=a&&j!=b)
+                        clearance=Mathf.Min(clearance,(p-cells[j]).sqrMagnitude);
+                for(int j=0;j<i;j++){
+                    var other=curves[j];
+                    if(a==other.a||b==other.a||a==other.b||b==other.b)continue;
+                    foreach(var p in path)foreach(var q in other.path)
+                        clearance=Mathf.Min(clearance,(p-q).sqrMagnitude);
+                }
+            }
+            Assert.That(Mathf.Sqrt(clearance),Is.GreaterThan(3.1f));
+        }
         [TestCase(1,3)]
         [TestCase(2,6)]
         [TestCase(3,5)]

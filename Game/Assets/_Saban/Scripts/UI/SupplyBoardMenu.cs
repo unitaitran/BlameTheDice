@@ -44,7 +44,7 @@ namespace Saban.UI
         private Texture2D portraitPixels;
         private const int CoverLayer=29;
         private const string NamePref="Saban.Supply.profile";
-        private static readonly string[] BoardNames={"Mường Thanh","Nậm Rốm","Bạch Đằng","Thành cổ Quảng Trị","Địa đạo Củ Chi"};
+        private static readonly string[] BoardNames={"Điện Biên Phủ","Nậm Rốm","Bạch Đằng","Thành cổ Quảng Trị","Địa đạo Củ Chi"};
         private string SavedName=>PlayerPrefs.GetString(NamePref,"Dân công");
         private void BuildRoomPages(){
             menu=UiKit.Box("Front end",stage,0,0,Width,Height);
@@ -147,7 +147,10 @@ namespace Saban.UI
             previewLabel=Text(badge,"",14,Paper,3,0,141,32,true,TextAlignmentOptions.Center);
             archiveCaption=Panel(crop,"Curated exhibition",9,171,408,33,new Color32(17,34,37,231));
             archiveSubtitle=Text(archiveCaption,"",15,Paper,4,0,400,33,true,TextAlignmentOptions.Center);
-            mapOption=RoomRule(config,"Bản đồ",284,0,delta=>ChangeRules(0,delta));
+            mapFieldTitle=Text(config,"Bản đồ",16,Muted,23,284,400,28,true);
+            mapPicker=Button(config,"",22,314,426,50,OpenMapPicker,false,20);
+            mapOption=mapPicker.Label;
+            BuildMapPicker();
             modeOption=RoomRule(config,"Chế độ",374,4,delta=>ChangeRules(2,delta));
             roundOption=RoomRule(config,"Số vòng",464,2,delta=>ChangeRules(1,delta));
             seatLabel=Text(config,"",16,Muted,23,554,384,28,true);
@@ -160,6 +163,61 @@ namespace Saban.UI
             start=Button(roomPage,"Bắt đầu",1074,803,470,58,StartLobby,true,22);
             roomHint=Text(roomPage,"",17,Paper,250,803,796,58,true,TextAlignmentOptions.MidlineRight);
             roomPage.gameObject.SetActive(false);
+        }
+
+        private RectTransform mapDrawer;
+        private UiKit.Action mapPicker,mapVariant,mapApply;
+        private TMP_Text mapDrawerHint;
+        private readonly UiKit.Action[] mapRegions=new UiKit.Action[4];
+        private static readonly int[] RegionMap={0,SupplyRoomRules.BachDangMap,SupplyRoomRules.QuangTriMap,SupplyRoomRules.CuChiMap};
+        private int previewMap;
+
+        private void BuildMapPicker(){
+            var shade=Button(roomPage,"",0,0,Width,Height,()=>mapDrawer.gameObject.SetActive(false),false,15);
+            mapDrawer=shade.Rect;
+            shade.Button.image.color=new Color32(9,15,18,220);
+            var card=Panel(mapDrawer,"Chọn bản đồ",445,211,710,478,new Color32(19,37,37,255));
+            Text(card,"Chọn bản đồ",27,Paper,29,18,490,50,true);
+            Button(card,"Đóng",584,23,95,38,()=>mapDrawer.gameObject.SetActive(false),false,15);
+            var labels=new[]{"Điện Biên Phủ","Bạch Đằng","Thành cổ Quảng Trị","Địa đạo Củ Chi"};
+            for(int i=0;i<labels.Length;i++){
+                int entry=i;
+                mapRegions[i]=Button(card,labels[i],30+(i%2)*329,93+(i/2)*83,320,64,()=>{
+                    previewMap=entry==0&&LobbyRules.Map==1?1:RegionMap[entry];SyncMapPicker();
+                },false,20);
+            }
+            mapVariant=Button(card,"",30,276,649,59,()=>{
+                previewMap=previewMap==1?0:1;SyncMapPicker();
+            },false,18);
+            mapDrawerHint=Text(card,"",17,Muted,30,349,649,38,true);
+            mapApply=Button(card,"Dùng bản đồ này",349,399,330,49,ApplyMapChoice,true,19);
+            mapDrawer.gameObject.SetActive(false);
+        }
+        private void OpenMapPicker(){
+            if(LobbyRules.MiniOnly||session.View.Phase!=SupplyPhase.Lobby)return;
+            previewMap=LobbyRules.Map;
+            mapDrawer.SetAsLastSibling();
+            mapDrawer.gameObject.SetActive(true);
+            SyncMapPicker();
+        }
+        private void SyncMapPicker(){
+            for(int i=0;i<mapRegions.Length;i++){
+                bool selected=previewMap==RegionMap[i]||i==0&&previewMap==1;
+                var colors=mapRegions[i].Button.colors;
+                colors.normalColor=selected?Gold:new Color32(225,236,226,255);
+                mapRegions[i].Button.colors=colors;
+            }
+            mapVariant.Root.SetActive(previewMap<=1);
+            mapVariant.Label.text=previewMap==1?"Nậm Rốm   •   Bấm để đổi sang Điện Biên Phủ":"Điện Biên Phủ   •   Bấm để đổi sang Nậm Rốm";
+            bool canSet=practiceLobby||session.IsHost;
+            mapDrawerHint.text=canSet?$"Đang xem: {BoardNames[previewMap]}":"Bạn đang xem trước. Chủ phòng chọn bản đồ cho cả nhóm.";
+            mapApply.Root.SetActive(canSet);
+        }
+        private void ApplyMapChoice(){
+            if(LobbyRules.MiniOnly||session.View.Phase!=SupplyPhase.Lobby||!practiceLobby&&!session.IsHost)return;
+            mapDrawer.gameObject.SetActive(false);
+            if(practiceLobby){practiceRules.Map=previewMap;Refresh();}
+            else session.SetLobbyMap(previewMap);
         }
 
         private static RawImage LobbyPicture(Transform parent,string title,float x,float y,float width,float height)
@@ -367,20 +425,22 @@ namespace Saban.UI
             // The two valley presets share scenery; all other postcards stage their own board.
             var cam=Camera.main;
             var position=cam.transform.position;var rotation=cam.transform.rotation;
-            var previous=cam.targetTexture;float fov=cam.fieldOfView;
+            var previous=cam.targetTexture;float fov=cam.fieldOfView;bool canvasVisible=canvas.enabled;
             var postcard=new RenderTexture(852,424,24,RenderTextureFormat.ARGB32){name="Lobby · "+BoardNames[id]};
             bool river=id==SupplyRoomRules.BachDangMap,archive=SupplyRoomRules.IsArchiveMap(id),cuChi=id==SupplyRoomRules.CuChiMap;
-            var focus=cuChi?new Vector3(-48,0,-1):archive?new Vector3(25,1.8f,31):river?new Vector3(0,.95f,26):id==0?landmarks[0]:landmarks[1];
-            var offset=cuChi?new Vector3(16,13,-19):archive?new Vector3(9.7f,14,-21.8f):river?new Vector3(-13,15,-22):id==0?new Vector3(-6.2f,9.9f,-14):new Vector3(10,12,-18);
+            var focus=cuChi?new Vector3(45,2,11):archive?new Vector3(0,3.1f,-31):river?new Vector3(-3,.95f,-6):id==0?landmarks[0]:landmarks[1];
+            var offset=cuChi?new Vector3(-5.3f,11,-18):archive?new Vector3(-4.5f,6.5f,-16.5f):river?new Vector3(-13,21,-27):id==0?new Vector3(-6.2f,9.9f,-14):new Vector3(10,12,-18);
             try{
                 if(river||archive)boardWorld.PreviewBoard(id);
                 cam.transform.SetPositionAndRotation(focus+offset,Quaternion.LookRotation(-offset));
                 cam.fieldOfView=cuChi?43:archive?42:river?41:39;
                 cam.targetTexture=postcard;
+                canvas.enabled=false;
                 RenderPipeline.SubmitRenderRequest(cam,new RenderPipeline.StandardRequest{destination=postcard});
                 boardPostcards[id]=postcard;
             }finally{
                 cam.targetTexture=previous;
+                canvas.enabled=canvasVisible;
                 cam.fieldOfView=fov;
                 cam.transform.SetPositionAndRotation(position,rotation);
                 if(river||archive)boardWorld.PreviewBoard(0);
@@ -500,6 +560,7 @@ namespace Saban.UI
         }
 
         private void UpdateRoomPages(bool live){
+            if((live||!practiceLobby&&!session.Online)&&mapDrawer!=null)mapDrawer.gameObject.SetActive(false);
             bool room=!live&&(practiceLobby||session.ConnectedToRoom);
             if(room&&session.ConnectedToRoom)connectVisible=false;
             homePage.gameObject.SetActive(!live&&!room);
@@ -531,12 +592,14 @@ namespace Saban.UI
             archiveCaption.gameObject.SetActive(!opts.MiniOnly&&SupplyRoomRules.IsArchiveMap(opts.Map));
             archiveSubtitle.text=opts.Map==SupplyRoomRules.CuChiMap?"Không gian trưng bày hư cấu":"Ký ức bên Thạch Hãn  ·  Triển lãm hư cấu";
             previewLabel.text=opts.MiniOnly?"MINIGAME":opts.Map==SupplyRoomRules.CuChiMap?"ĐÈN LUÂN PHIÊN":opts.Map==SupplyRoomRules.QuangTriMap?"MƯA THEO VÒNG":opts.Map==SupplyRoomRules.BachDangMap?"THỦY TRIỀU":$"BẢN ĐỒ   0{opts.Map+1}";
-            mapFieldTitle.text=opts.MiniOnly?"Vòng đầu":"Bản đồ";
+            mapFieldTitle.text=opts.MiniOnly?"Vòng đầu":host?"Bản đồ • Bấm để chọn":"Bản đồ • Bấm để xem";
+            mapPicker.Button.interactable=!opts.MiniOnly;
+            if(opts.MiniOnly)mapDrawer.gameObject.SetActive(false);
             mapOption.text=opts.MiniOnly?SupplyFolkWidgets.Title(SupplyFolkRules.ForRound(1)):BoardNames[opts.Map];
             mapOption.color=opts.MiniOnly?Muted:Paper;
             roundOption.text=opts.Rounds.ToString();
-            modeOption.text=opts.MiniOnly?"Chỉ minigame":"Sa bàn + minigame";
-            for(int i=0;i<hostSettings.Length;i++)hostSettings[i].Root.SetActive(host&&(!opts.MiniOnly||i>=2));
+            modeOption.text=opts.MiniOnly?"Chỉ minigame":"BoardGame + Mini game";
+            for(int i=2;i<hostSettings.Length;i++)hostSettings[i].Root.SetActive(host);
             bool boardLocked=!local&&opts.MiniOnly&&count>SupplyRoomRules.BoardCapacity;
             hostSettings[4].Button.interactable=hostSettings[5].Button.interactable=!boardLocked;
             hostSettings[2].Button.interactable=opts.Rounds>SupplyRoomRules.MinRounds;

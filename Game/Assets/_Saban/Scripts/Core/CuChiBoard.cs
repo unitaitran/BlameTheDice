@@ -2,16 +2,18 @@ using System;
 
 namespace Saban.Core
 {
-    // Fictional museum garden and cutaway gallery; no historical passage layout.
+    // A fictional six-petal party board, not the plan of a real place. The
+    // six bypasses close the petals. Both ramps still have six short links,
+    // centred at 0 and 30; each marker sits on a flat landing.
     internal static class CuChiBoard
     {
         internal static readonly (float X,float Z)[] Cells={
-            (54f,0f),(54.95f,3.97f),(55.26f,7.9f),(54.88f,11.74f),(53.79f,15.46f),(51.96f,19f),(49.39f,22.34f),(46.1f,25.43f),(42.1f,28.24f),(37.45f,30.74f),
-            (32.2f,32.91f),(26.42f,34.71f),(20.21f,36.14f),(13.67f,37.17f),(6.89f,37.79f),(0f,38f),(-6.89f,37.79f),(-13.67f,37.17f),(-20.21f,36.14f),(-26.42f,34.71f),
-            (-32.2f,32.91f),(-37.45f,30.74f),(-42.1f,28.24f),(-46.1f,25.43f),(-49.39f,22.34f),(-51.96f,19f),(-53.79f,15.46f),(-54.88f,11.74f),(-55.26f,7.9f),(-54.95f,3.97f),
-            (-54f,0f),(-52.46f,-3.97f),(-50.38f,-7.9f),(-47.83f,-11.74f),(-44.87f,-15.46f),(-41.57f,-19f),(-37.98f,-22.34f),(-34.16f,-25.43f),(-30.17f,-28.24f),(-26.03f,-30.74f),
-            (-21.8f,-32.91f),(-17.5f,-34.71f),(-13.16f,-36.14f),(-8.79f,-37.17f),(-4.4f,-37.79f),(0f,-38f),(4.4f,-37.79f),(8.79f,-37.17f),(13.16f,-36.14f),(17.5f,-34.71f),
-            (21.8f,-32.91f),(26.03f,-30.74f),(30.17f,-28.24f),(34.16f,-25.43f),(37.98f,-22.34f),(41.57f,-19f),(44.87f,-15.46f),(47.83f,-11.74f),(50.38f,-7.9f),(52.46f,-3.97f)
+            (45f,0f),(44f,4f),(45.5f,8f),(45f,12f),(43f,16f),(48f,19f),(50f,24f),(47f,29f),(41f,31f),(34f,30f),
+            (30f,25f),(29f,19f),(23f,16f),(17f,17f),(16f,23f),(13f,29f),(9f,34f),(2f,36f),(-5f,34f),(-9f,28f),
+            (-10f,21f),(-17f,19f),(-20f,25f),(-26f,29f),(-32f,30f),(-39f,27f),(-44f,20f),(-45f,12f),(-42f,8f),(-40f,4f),
+            (-40f,0f),(-42f,-4f),(-42f,-8f),(-47f,-12f),(-49f,-18f),(-47f,-25f),(-42f,-29f),(-36f,-29f),(-30f,-25f),(-27f,-19f),
+            (-21f,-16f),(-14f,-18f),(-14f,-24f),(-12f,-30f),(-6f,-34f),(1f,-36f),(8f,-34f),(12f,-29f),(13f,-23f),(19f,-19f),
+            (25f,-17f),(27f,-23f),(31f,-28f),(37f,-30f),(43f,-29f),(48f,-25f),(49f,-18f),(45f,-12f),(43f,-8f),(44f,-4f)
         };
         internal static readonly int[] Starts={3,33,14,44,25,55};
         private static readonly int[][] Links=Build();
@@ -29,7 +31,7 @@ namespace Saban.Core
             return result;
         }
 
-        internal static string District(int node)=>node<15?"Vườn Mì":node<30?"Sân Nghề":node<45?"Phòng Trưng Bày Đông":"Phòng Trưng Bày Tây";
+        internal static string District(int node)=>node<15?"Cửa Đèn":node<30?"Góc Đan Lát":node<45?"Gian Đất Đỏ":"Vòm Ánh Sáng";
         internal static int ArchiveAt(int node)=>node switch{
             0 or 4 or 8 or 12 or 15 or 19 or 23 or 27 or 28 or 30 or 34 or 38 or 42 or 45 or 49 or 53=>1,
             1 or 5 or 9 or 13 or 16 or 20 or 24 or 31 or 35 or 43 or 46 or 50 or 54 or 58=>2,

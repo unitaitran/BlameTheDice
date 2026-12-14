@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Saban.Core;
+using Saban.Combat;
+using UnityEngine;
 
 namespace Saban.Tests
 {
@@ -31,6 +33,48 @@ namespace Saban.Tests
                     }
                 }
                 Assert.That(seen.Count,Is.EqualTo(60),$"Reachability from {from}, round {round}");
+            }
+        }
+
+        [TestCase(1)]
+        [TestCase(2)]
+        public void BankWalksHaveRealChoicesEvenWithoutTheTideShortcut(int round){
+            var cells=SupplyGeometry.BoardCells(Map);
+            var crossings=new List<(int,int)>();
+            foreach(bool west in new[]{true,false}){
+                int choices=0;
+                for(int i=0;i<cells.Length;i++){
+                    if((cells[i].X<0)!=west)continue;
+                    var next=SupplyRoomRules.Next(Map,i,round);
+                    if(next.Length>1)choices++;
+                    foreach(int j in next)if((cells[j].X<0)!=west)crossings.Add((i,j));
+                }
+                Assert.That(choices,Is.GreaterThanOrEqualTo(5),"Each continuous bank needs its own decisions.");
+            }
+            CollectionAssert.AreEquivalent(new[]{(0,15),(34,45),round==1?(13,18):(33,46)},crossings);
+        }
+
+        [Test]
+        public void WindingLanesAreSeparatedAndDoNotCrossUnrelatedTiles(){
+            var cells=SupplyGeometry.BoardCells(Map).Select(c=>new Vector2(c.X,c.Z)).ToArray();
+            var lanes=new List<(int a,int b,Vector2[] points)>();
+            for(int i=0;i<cells.Length;i++){
+                for(int k=0;k<i;k++)Assert.That(Vector2.Distance(cells[i],cells[k]),Is.GreaterThan(6f),$"Tiles {i}/{k}");
+                foreach(int j in SupplyRoomRules.AllNext(Map,i)){
+                    var course=ValleyArt.EstuaryCourse(cells,i,j);
+                    Assert.That(course[0],Is.EqualTo(cells[i]));
+                    Assert.That(course[course.Length-1],Is.EqualTo(cells[j]));
+                    for(int k=1;k<course.Length;k++)
+                        Assert.That((course[k]-course[k-1]).sqrMagnitude,Is.LessThan(.36f));
+                    foreach(var lane in lanes){
+                        if(lane.a==i||lane.a==j||lane.b==i||lane.b==j)continue;
+                        float nearest=float.MaxValue;
+                        foreach(var p in course)foreach(var q in lane.points)
+                            nearest=Mathf.Min(nearest,(p-q).sqrMagnitude);
+                        Assert.That(nearest,Is.GreaterThan(4.5f*4.5f),$"{i}→{j} overlaps {lane.a}→{lane.b}");
+                    }
+                    lanes.Add((i,j,course));
+                }
             }
         }
 

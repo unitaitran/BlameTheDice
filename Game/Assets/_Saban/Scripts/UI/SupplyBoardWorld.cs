@@ -374,28 +374,32 @@ namespace Saban.UI
         {
             if(RouteCache.TryGetValue((a,b),out var path))return path;
             var p=ValleyCells[a];var q=ValleyCells[b];var d=q-p;
+            // Shape the eastern civilian footpaths as gentle bends with a readable
+            // decision point. These same traces drive terrain grading and pawn motion.
             var controls=(a,b) switch{
-                (20,21)=>new[]{p,new Vector2(66.3f,18.4f),new Vector2(65.65f,14.6f),new Vector2(64.4f,11.9f),q},
-                (22,23)=>new[]{p,new Vector2(56.55f,6.65f),new Vector2(55.32f,4.12f),new Vector2(54.64f,1.74f),q},
-                (44,45)=>new[]{p,new Vector2(50.15f,14.55f),new Vector2(52.25f,11.85f),new Vector2(54.90f,11.60f),q},
+                (20,21)=>new[]{new Vector2(80f,17f),new Vector2(78f,14f)},
+                (22,23)=>new[]{new Vector2(72f,-6f),new Vector2(69f,-13f)},
+                (44,45)=>new[]{new Vector2(58f,4f),new Vector2(62f,10f)},
+                (42,45)=>new[]{new Vector2(64f,21f),new Vector2(68f,18f)},
+                (42,43)=>new[]{new Vector2(58f,20f),new Vector2(55f,15f)},
                 _=>null
             };
             if(controls!=null){
-                var points=new System.Collections.Generic.List<Vector2>{p};
-                for(int n=1;n<controls.Length;n++){
-                    float span=Vector2.Distance(controls[n-1],controls[n]);
-                    int count=Mathf.Max(2,Mathf.CeilToInt(span*1.6f));
-                    for(int k=1;k<=count;k++)
-                        points.Add(Vector2.Lerp(controls[n-1],controls[n],k/(float)count));
+                var c=controls[0];var e=controls[1];
+                float length=Vector2.Distance(p,c)+Vector2.Distance(c,e)+Vector2.Distance(e,q);
+                int samples=Mathf.Max(8,Mathf.CeilToInt(length*1.8f));
+                path=new Vector2[samples+1];
+                for(int i=0;i<=samples;i++){
+                    float t=i/(float)samples,u=1-t;
+                    path[i]=p*(u*u*u)+c*(3*u*u*t)+e*(3*u*t*t)+q*(t*t*t);
                 }
-                path=points.ToArray();
                 RouteCache.Add((a,b),path);return path;
             }
             float bend=(a,b) switch{
                 (13,14) or (26,27)=>0,
                 (4,50)=>-.74f,(51,52)=>.66f,(52,53)=>-1.0f,(54,55)=>.62f,
                 (15,56)=>.71f,(56,57)=>-.85f,(57,58)=>1.11f,(58,18)=>-.77f,
-                (21,22)=>-.61f,(22,59)=>1.06f,(59,19)=>.94f,(31,13)=>.70f,
+                (21,22)=>-.61f,(22,59)=>1.06f,(59,19)=>.94f,(31,12)=>.70f,
                 _=>Mathf.Sin(a*1.183f+b*.423f)*Mathf.Min(1.08f,d.magnitude*.062f)
             };
 
@@ -537,6 +541,7 @@ namespace Saban.UI
 
         // An engraved, worn brass ring is a step. It follows local ground height
         // at every vertex, never a raised reward plate or a mark between squares.
+        private const float InlayLift=.065f;
         private void Inlay(MeshBuilder mesh,int node)
         {
             var soil=new Color32(96,68,45,255);
@@ -544,19 +549,30 @@ namespace Saban.UI
             var sand=new Color32(184,145,94,255);
             Vector3 V(int i,float radius){
                 float a=Mathf.PI*(2*i+1)/16;
-                return World(Squares[node]+new Vector2(Mathf.Cos(a),Mathf.Sin(a))*radius,.019f);
+                return World(Squares[node]+new Vector2(Mathf.Cos(a),Mathf.Sin(a))*radius,InlayLift);
             }
-            var center=World(Squares[node],.019f);
+            var center=World(Squares[node],InlayLift);
             for(int k=0;k<16;k++)
             {
                 void Band(float inner,float outer,Color32 c)=>
                     mesh.Quad(c,V(k,inner),V(k+1,inner),V(k+1,outer),V(k,outer));
-                Band(.69f,.753f,soil);
-                Band(.595f,.69f,gold);
-                Band(.535f,.595f,soil);
-                Band(.125f,.535f,sand);
+                Band(.735f,.83f,soil);
+                Band(.565f,.735f,gold);
+                Band(.48f,.565f,soil);
+                Band(.13f,.48f,sand);
                 mesh.Triangle(soil,center,V(k+1,.125f),V(k,.125f));
             }
+        }
+
+        private float MarkerFootprintDelta(Vector2 point,float radius,float centerY){
+            float worst=0f;
+            for(int ring=1;ring<=2;ring++)
+                for(int ray=0;ray<32;ray++){
+                    float a=ray*Mathf.PI/16f;
+                    var sample=point+new Vector2(Mathf.Cos(a),Mathf.Sin(a))*(radius*ring*.5f);
+                    worst=Mathf.Max(worst,Mathf.Abs(World(sample,0).y-centerY));
+                }
+            return worst;
         }
 
         private void RebuildSpaces(int map){
@@ -567,13 +583,14 @@ namespace Saban.UI
                 var p=World(Squares[i],0);
                 bool home=!Museum&&!Gallery&&i==SupplyMap.HomeNode;
                 float scale=TileScale(i),lift=TileLift(i),vertical=lift/.30f;
-                maxDelta=Mathf.Max(maxDelta,Museum?terrain.MuseumDelta(Squares[i],1.37f*scale):Gallery?terrain.GalleryDelta(Squares[i],1.37f*scale):terrain.SupplyFootprintDelta(Squares[i],1.37f*scale));
+                float radius=Tile(i)==SupplyTile.Trail&&!home?.83f:1.37f*scale;
+                maxDelta=Mathf.Max(maxDelta,MarkerFootprintDelta(Squares[i],radius,p.y));
                 if(!home&&Tile(i)==SupplyTile.Trail){
                     if(tiles!=null){
                         bool start=false;
                         if(Gallery||Museum)for(int s=0;s<SupplyRoomRules.BoardCapacity;s++)start|=SupplyRoomRules.StartNode(map,s)==i;
                         if(start){
-                            var mark=World(Squares[i],.016f);
+                            var mark=World(Squares[i],InlayLift);
                             tiles.Cylinder(new Color32(31,83,81,255),mark,.75f,.011f,16);
                             for(int side=-1;side<=1;side+=2){
                                 var foot=mark+new Vector3(side*.19f,.015f,-side*.088f);
@@ -745,7 +762,7 @@ namespace Saban.UI
             var forward=view.transform.forward;forward.y=0;forward.Normalize();
             var right=view.transform.right;right.y=0;right.Normalize();
             Vector3 motion=Vector3.ClampMagnitude(forward*input.y+right*input.x,1f)*dt*17.5f;
-            pan.x=Mathf.Clamp(pan.x+motion.x,Museum?-58:Gallery?-56:Estuary?-46f:-26f,Museum?58:Gallery?57:Estuary?46f:89f);
+            pan.x=Mathf.Clamp(pan.x+motion.x,Museum?-58:Gallery?-56:Estuary?-55f:-30f,Museum?58:Gallery?57:Estuary?55f:94f);
             pan.y=Mathf.Clamp(pan.y+motion.z,Museum?-43:Gallery?-47:Estuary?-47f:-21f,Museum?43:Gallery?47:Estuary?47f:76f);
             aim=World(pan,0);
         }
@@ -848,7 +865,7 @@ namespace Saban.UI
 
         private static readonly Vector3 CloseOffset=new(-4.6f,14.3f,-20.4f);
         private float galleryForkRadius;
-        private Vector3 FrameGalleryFork(int origin,int[] exits)
+        private Vector3 FrameBoardFork(int origin,int[] exits)
         {
             if(Museum)return FrameMuseumFork(origin,exits);
             // Project the arcs into camera space, not just the chord endpoints.
@@ -877,7 +894,7 @@ namespace Saban.UI
         {
             Vector3 offset=overview?(Museum?new Vector3(-5,89,-76):Gallery?new Vector3(-5,93,-80):Estuary?new Vector3(-7,102,-95):new Vector3(-7,82,-91)):CloseOffset;
             if(!overview&&(state?.Phase==SupplyPhase.Fork||MuseumCrossing))
-                offset=(Gallery||Museum)&&proofFocus< -1?offset.normalized*galleryForkRadius:offset*(Gallery?1.44f:1.23f);
+                offset=proofFocus< -1?offset.normalized*galleryForkRadius:offset*(Gallery?1.44f:1.23f);
             view.transform.position=Vector3.Lerp(view.transform.position,center+offset,alpha);
             view.transform.rotation=Quaternion.Slerp(view.transform.rotation,Quaternion.LookRotation(-offset),alpha);
         }
@@ -933,7 +950,7 @@ namespace Saban.UI
                     if(state.Phase==SupplyPhase.Fork)
                     {
                         var exits=SupplyRoomRules.Next(visualMap,nodes[state.Active],state.Round);
-                        if((Museum||Gallery)&&proofFocus< -1)aim=FrameGalleryFork(nodes[state.Active],exits);
+                        if(proofFocus< -1)aim=FrameBoardFork(nodes[state.Active],exits);
                         else foreach(int j in exits){
                             var delta=Squares[j]-Squares[nodes[state.Active]];
                             aim+=new Vector3(delta.x,0,delta.y)*.24f;

@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Saban.Core;
+using Saban.Combat;
+using UnityEngine;
 
 namespace Saban.Tests
 {
@@ -15,19 +17,52 @@ namespace Saban.Tests
             return game;
         }
 
-        [TestCase(2,66)]
-        [TestCase(3,64)]
-        public void EachWeatherKeepsFullClockwiseRingAndEveryStart(int round,int edges){
-            int sum=0;
+        [TestCase(2,12)]
+        [TestCase(3,10)]
+        public void EachWeatherKeepsAllGardensReachableAndBranchesDistinct(int round,int forks){
+            int choices=0;
             for(int n=0;n<60;n++){
-                var exits=SupplyRoomRules.Next(Map,n,round);sum+=exits.Length;
-                Assert.That(exits,Does.Contain((n+1)%60));
+                var seen=new HashSet<int>{n};var queue=new Queue<int>();queue.Enqueue(n);
+                while(queue.Count>0)
+                    foreach(int dest in SupplyRoomRules.Next(Map,queue.Dequeue(),round))
+                        if(seen.Add(dest))queue.Enqueue(dest);
+                Assert.That(seen.Count,Is.EqualTo(60),"Unreachable garden from "+n);
+                var exits=SupplyRoomRules.Next(Map,n,round);
+                Assert.That(exits.Length,Is.InRange(1,2));
+                if(exits.Length<2)continue;
+                choices++;
+                var first=exits[0];var second=exits[1];
+                Assert.That(SupplyRoomRules.Tile(Map,first)!=SupplyRoomRules.Tile(Map,second)||
+                    SupplyRoomRules.ArchiveAt(Map,first)!=SupplyRoomRules.ArchiveAt(Map,second),Is.True,"Same payoff at "+n);
+                Assert.That(SupplyRoomRules.Next(Map,first,round).Intersect(SupplyRoomRules.Next(Map,second,round)),Is.Empty);
             }
-            Assert.That(sum,Is.EqualTo(edges));
-            Assert.That(SupplyGeometry.BoardCells(Map).Distinct().Count(),Is.EqualTo(60));
+            Assert.That(choices,Is.EqualTo(forks));
             var game=Game(seats:6);
             Assert.That(game.View.Players.Select(p=>p.Node),Is.EqualTo(new[]{0,30,15,45,40,55}));
             Assert.That(game.View.Players.All(p=>game.View.Tile(p.Node)==SupplyTile.Trail&&p.ArchiveKinds==0),Is.True);
+        }
+
+        [Test]
+        public void GardenWalksKeepMarkerClearanceAndArchiveCounts(){
+            var cells=SupplyGeometry.BoardCells(Map).Select(p=>new Vector2(p.X,p.Z)).ToArray();
+            Assert.That(cells.Distinct().Count(),Is.EqualTo(60));
+            float clearance=float.MaxValue;
+            foreach(int i in Enumerable.Range(0,cells.Length)){
+                foreach(int j in SupplyRoomRules.AllNext(Map,i)){
+                    var path=ValleyArt.GalleryCourse(cells,i,j);
+                    Assert.That(path[0],Is.EqualTo(cells[i]));
+                    Assert.That(path[path.Length-1],Is.EqualTo(cells[j]));
+                    foreach(var p in path){
+                        for(int k=0;k<cells.Length;k++)if(k!=i&&k!=j)
+                            clearance=Mathf.Min(clearance,(p-cells[k]).sqrMagnitude);
+                    }
+                }
+            }
+            Assert.That(clearance,Is.GreaterThan(4f*4f));
+            var ids=Enumerable.Range(0,60);
+            Assert.That(ids.Count(i=>SupplyRoomRules.Tile(Map,i)==SupplyTile.Delivery),Is.EqualTo(12));
+            Assert.That(ids.Count(i=>SupplyRoomRules.Tile(Map,i)==SupplyTile.Trail),Is.EqualTo(8));
+            Assert.That(new[]{1,2,4}.Select(k=>ids.Count(i=>SupplyRoomRules.ArchiveAt(Map,i)==k)),Is.EqualTo(new[]{13,14,13}));
         }
 
         [TestCase(12,20)]
@@ -49,6 +84,7 @@ namespace Saban.Tests
         private static void Walk(SupplyGame game,int from){
             var v=game.View;v.Active=0;v.Players[0].Node=from;v.Phase=SupplyPhase.Roll;
             Assert.That(game.Command(0,SupplyMove.Roll),Is.True);
+            if(v.Phase==SupplyPhase.Fork)Assert.That(game.Command(0,SupplyMove.Branch,v.Next(from)[0]),Is.True);
             while(v.Phase==SupplyPhase.Walking)Assert.That(game.StepAutomatic(),Is.True);
         }
 

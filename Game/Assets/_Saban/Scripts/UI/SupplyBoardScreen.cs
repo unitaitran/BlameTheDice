@@ -58,17 +58,17 @@ namespace Saban.UI
         private SupplyBoardWorld boardWorld;
         private readonly RectTransform[] landmarkTags=new RectTransform[5];
         private static readonly string[] ValleyTitles={"Cầu Mường Thanh","Sông Nậm Rốm","Đồi A1","Hầm Đờ Cát","Sân bay Mường Thanh"};
-        private static readonly string[] MuseumTitles={"Vườn mì","Sân đan lát","Dốc xuống","Phòng ánh đèn","Bàn trưng bày"};
+        private static readonly string[] MuseumTitles={"Cửa đèn","Nghề đan lát","Dốc xuống","Bữa cơm sắn","Bàn trưng bày"};
         private static readonly Vector3[] MuseumSpots={
-            new(33,2.2f,35),new(-32,2.2f,33),new(-54,0,0),new(-27,-2.2f,-20),new(24,-2.2f,-22)
+            new(45,2,10),new(-26,2.2f,29),new(-40,0,0),new(0,-1.7f,-14),new(31,-2.2f,-28)
         };
-        private static readonly string[] ArchiveTitles={"Phố đèn","Vườn gạch","Sông Thạch Hãn","Lối ven sông","Sân triển lãm"};
+        private static readonly string[] ArchiveTitles={"Đài tưởng niệm","Cổng Thành cổ","Cầu qua hào","Hào nước","Vườn sen"};
         private static readonly Vector3[] ArchiveSpots={
-            new(43,3.6f,23),new(-33,4,27),new(2,.58f,6),new(-34,2,-31),new(38,3.3f,-25)
+            new(0,4.85f,0),new(0,4.4f,-31),new(0,1.48f,-37),new(-15,.32f,-33.7f),new(-31,1.96f,-24)
         };
-        private static readonly string[] RiverTitles={"Cầu gỗ","Sông Bạch Đằng","Đò ngang","Bãi cạn","Chợ ven sông"};
+        private static readonly string[] RiverTitles={"Cầu gỗ","Sông Bạch Đằng","Đò ngang","Bãi cạn","Vó tre"};
         private static readonly Vector3[] RiverSpots={
-            new(0,.9f,26),new(0,.54f,0),new(3,.85f,11.5f),new(0,.65f,-20),new(-25,.7f,-26)
+            new(0,1.05f,32),new(0,.6f,21),new(1,.9f,8),new(0,.5f,-18),new(-4.9f,1.25f,-9.8f)
         };
         private readonly TMP_Text[] landmarkLabels=new TMP_Text[5];
         private readonly Vector3[] landmarks={
@@ -91,7 +91,7 @@ namespace Saban.UI
             frame.gameObject.AddComponent<GraphicRaycaster>();
             stage=UiKit.Rect("Stage",frame);stage.anchorMin=stage.anchorMax=stage.pivot=new Vector2(.5f,.5f);stage.sizeDelta=new Vector2(Width,Height);
             var args=Environment.GetCommandLineArgs();
-            BuildMap();BuildMenu();BuildControls();BuildMatchSettings();BuildFirstCue(args);SetupSpace();
+            BuildMap();BuildMenu();BuildControls();BuildFolkWaiting();BuildMatchSettings();BuildFirstCue(args);SetupSpace();
             session.Changed+=Refresh;
             Refresh();
             int proof=Array.IndexOf(args,"-supply-proof");
@@ -103,7 +103,8 @@ namespace Saban.UI
                 int ceiling=parallel?SupplyRoomRules.MiniCapacity:SupplyRoomRules.BoardCapacity;
                 int expected=net+3<args.Length && int.TryParse(args[net+3],out int targetSeats)?Mathf.Clamp(targetSeats,2,ceiling):2;
                 bool host=args[net+1]=="host";
-                StartCoroutine(parallel?EightLanProof(host,args[net+2],expected):
+                StartCoroutine(args.Contains("-supply-picker-lan-proof")?PickerLanProof(host,args[net+2]):
+                    parallel?EightLanProof(host,args[net+2],expected):
                     args.Contains("-supply-cuchi-lan-proof")?CuChiLanProof(host,args[net+2],expected):
                     args.Contains("-supply-quang-lan-proof")?QuangLanProof(host,args[net+2],expected):NetProof(host,args[net+2],expected));
             }
@@ -191,7 +192,7 @@ namespace Saban.UI
             turn.textWrappingMode=TextWrappingModes.NoWrap;
             turn.overflowMode=TextOverflowModes.Ellipsis;
             Tip(turn.rectTransform,()=>turn.text+(string.IsNullOrEmpty(hint)?"":" · "+hint));
-            roll=Slot(compactDock,"Gieo xúc xắc",8,()=>TakeMove(SupplyMove.Roll));Icon(roll,10);
+            roll=Button(compactDock,"Gieo · Space",8,6,155,42,()=>TakeMove(SupplyMove.Roll),true,15);
             Tip(roll.Rect,()=>"Gieo xúc xắc · Bấm nhân vật hoặc phím cách.");
             rollText=Text(compactDock,"",17,Gold,43,4,47,40,true,TextAlignmentOptions.Center);
             Tip(rollText.rectTransform,()=> $"Còn {session.View.Left} bước.");
@@ -236,9 +237,12 @@ namespace Saban.UI
             privateSeat=session.View.Active;privateRound=session.View.Round;Refresh();
         }
         private void TakeMove(SupplyMove move,int arg=0){
-            if(SettingsOpen||(!session.View.MiniOnly&&boardWorld?.Exploring==true)||handoff.gameObject.activeSelf||gearCommitting||session.ShowingRoll)return;
-            if(!session.LocalTurn)return;
+            if(SettingsOpen||handoff.gameObject.activeSelf||gearCommitting||session.ShowingRoll||!session.LocalTurn)return;
             var v=session.View;
+            if(!v.MiniOnly&&boardWorld?.Exploring==true){
+                if(move!=SupplyMove.Roll||v.Phase!=SupplyPhase.Roll)return;
+                boardWorld.ResetFlightView();
+            }
             if(!v.MiniOnly)boardWorld?.PreviewMove(move,arg,v.Active);
             TrackFirstAction(move);
             session.Act(move,arg);
@@ -275,10 +279,22 @@ namespace Saban.UI
             bool live=v.Phase!=SupplyPhase.Lobby;
             menu.gameObject.SetActive(!live);play.gameObject.SetActive(live);
             UpdateRoomPages(live);
-            bool arena=live&&v.MiniOnly;
-            boardLayer.gameObject.SetActive(!arena);
-            map.gameObject.SetActive(!arena);
+            bool waiting=live&&v.Phase==SupplyPhase.MiniWaiting;
+            bool arena=live&&!waiting&&(v.MiniOnly||v.RuntimeFolk&&v.Phase==SupplyPhase.Minigame);
+            bool boardVisible=!waiting&&!arena;
+            boardLayer.gameObject.SetActive(boardVisible);
+            map.gameObject.SetActive(boardVisible);
+            if(boardWorld!=null&&boardWorld.gameObject.activeSelf!=boardVisible)
+                boardWorld.gameObject.SetActive(boardVisible);
             arenaRoot.gameObject.SetActive(arena);
+            RefreshFolkWaiting(v);
+            if(waiting){
+                lastRevealing=false;
+                handoff.gameObject.SetActive(false);
+                folkPanel.gameObject.SetActive(false);
+                tooltip.gameObject.SetActive(false);
+                return;
+            }
             if(!arena)folkPanel.anchoredPosition=new Vector2(474,-714);
             foreach(var a in mapActions)a.Root.SetActive(false);
             if(!live){CloseSettings();rollResult.gameObject.SetActive(false);privateSeat=-1;privateRound=-1;targetKey=-1;targetSeat=-1;boxKey=-1;boardWorld?.Present(v,false);return;}
@@ -302,7 +318,7 @@ namespace Saban.UI
             turn.fontSize=ended?15:13;
             turn.rectTransform.sizeDelta=new Vector2(ended?225:126,55);
             round.text=ended?"ĐÃ KẾT THÚC":$"Vòng {v.Round}/{v.RoundLimit}";
-            turn.text=ended?(ArchiveBoard?ArchiveWinners(v):v.GoalMet?"Cả nhóm hoàn thành!":RiverBoard?"Chưa đủ 3 loại hàng":"Chưa giao đủ gạo"):(mine?$"Lượt của {p.Name}":$"Chờ {p.Name}");
+            turn.text=ended?(ArchiveBoard?ArchiveWinners(v):v.GoalMet?"Cả nhóm hoàn thành!":RiverBoard?"Chưa đủ 3 loại hàng":"Chưa giao đủ gạo"):(mine?"Lượt của bạn":$"Lượt ghế {active+1}: {p.Name}");
 
             rankTitle.text=MuseumBoard?"KẾT QUẢ":ArchiveBoard?"ALBUM":RiverBoard?"GIAO HÀNG":"TIẾP TẾ";
             var boardLabels=MuseumBoard?MuseumTitles:ArchiveBoard?ArchiveTitles:RiverBoard?RiverTitles:ValleyTitles;
@@ -368,6 +384,7 @@ namespace Saban.UI
         private void LateUpdate(){
             UpdateSettingsHotkey();
             if(play.gameObject.activeSelf&&lastRevealing!=session.ShowingRoll)Refresh();
+            if(session.View.Phase==SupplyPhase.MiniWaiting)return;
             PaintFolkHud();
             if(arenaRoot.gameObject.activeInHierarchy)return;
             if(dice.gameObject.activeInHierarchy){
@@ -508,6 +525,89 @@ namespace Saban.UI
             Debug.Log($"[Supply LAN] PASS host={server} rounds={session.View.Round} delivered={session.View.Delivered} scores={string.Join(",",session.View.Players.Select(x=>x.Delivered))}");
             yield return new WaitForSecondsRealtime(server?1.0f:.2f);Application.Quit(0);
         }
+        private IEnumerator PickerLanProof(bool server,string port){
+            Application.runInBackground=true;
+            const string sharedName="taitran";
+            const int target=SupplyRoomRules.QuangTriMap;
+            double deadline=Time.unscaledTimeAsDouble+65;
+            yield return null;
+            if(!session.StartLan(server,"127.0.0.1",port,sharedName)){Application.Quit(150);yield break;}
+            while((!session.ConnectedToRoom||session.RoomSeats.Length<2)&&Time.unscaledTimeAsDouble<deadline)
+                yield return null;
+            if(session.RoomSeats.Length!=2){Application.Quit(151);yield break;}
+            mapPicker.Button.onClick.Invoke();
+            mapRegions[server?2:3].Button.onClick.Invoke();
+            if(!mapDrawer.gameObject.activeInHierarchy||mapApply.Root.activeInHierarchy!=server){
+                Debug.LogError("[Picker LAN] Wrong role or map drawer closed.");Application.Quit(152);yield break;
+            }
+            if(server)mapApply.Button.onClick.Invoke();
+            else mapDrawer.gameObject.SetActive(false);
+            while(session.Rules.Map!=target&&Time.unscaledTimeAsDouble<deadline)yield return null;
+            if(session.Rules.Map!=target){Application.Quit(153);yield break;}
+            session.ReadyLobby(true);
+            if(server){
+                while(!session.MayStart&&Time.unscaledTimeAsDouble<deadline)yield return null;
+                if(!session.MayStart){Application.Quit(154);yield break;}
+                session.BeginLan();
+            }
+            bool clicked=false,readyClicked=false,sawWait=false,sawArena=false;
+            double otherReadyAt=-1;
+            while(Time.unscaledTimeAsDouble<deadline){
+                var v=session.View;
+                if(v.Phase!=SupplyPhase.Lobby){
+                    if(v.MapId!=target||v.Players.Length!=2||v.Players.Any(p=>p.Name!=sharedName)){
+                        Debug.LogError("[Picker LAN] Wrong map, roster or name.");Application.Quit(155);yield break;
+                    }
+                    if(v.Phase==SupplyPhase.MiniWaiting){
+                        if(v.RollSerial!=2||!clicked||!folkWaiting.gameObject.activeInHierarchy||
+                           arenaRoot.gameObject.activeInHierarchy||boardLayer.gameObject.activeInHierarchy||
+                           !waitingTitle.gameObject.activeInHierarchy||string.IsNullOrWhiteSpace(waitingRule.text)||
+                           v.MiniReadySeats.Length!=2||v.MiniStart>=0){
+                            Debug.LogError("[Picker LAN] Waiting panel, two rolls or rules incorrect.");Application.Quit(162);yield break;
+                        }
+                        sawWait=true;
+                        if(!server&&v.MiniReadySeats[0]&&otherReadyAt<0)
+                            otherReadyAt=Time.unscaledTimeAsDouble;
+                        if(!readyClicked&&(server||otherReadyAt>=0&&Time.unscaledTimeAsDouble-otherReadyAt>.8)){
+                            if(!waitingReady.Button.interactable){Application.Quit(163);yield break;}
+                            waitingReady.Button.onClick.Invoke();readyClicked=true;
+                        }
+                    }
+                    if(v.Phase==SupplyPhase.Minigame){
+                        if(!sawWait||!readyClicked||(!server&&otherReadyAt<0)||!arenaRoot.gameObject.activeInHierarchy||
+                           folkWaiting.gameObject.activeInHierarchy||map.gameObject.activeInHierarchy||
+                           boardLayer.gameObject.activeInHierarchy||boardWorld!=null&&boardWorld.gameObject.activeInHierarchy){
+                            Debug.LogError("[Picker LAN] Standalone arena started before readiness or alongside the board.");
+                            Application.Quit(164);yield break;
+                        }
+                        sawArena=true;
+                        if(session.LocalTurn&&v.MiniStart>=0){
+                            int input=SupplyFolkRules.BotInput(v.FolkKind,v.MiniTarget,session.MiniElapsed,v.MiniStep,.88);
+                            if(input>=0)session.Act(SupplyMove.MiniPress,input);
+                        }
+                    }
+                    if(v.Round>=2){
+                        if(!sawArena||v.MiniRanks.Length!=2||v.MiniRanks[v.Active]!=1||v.Phase!=SupplyPhase.Roll){
+                            Debug.LogError("[Picker LAN] Rank did not lead the next board round.");Application.Quit(165);yield break;
+                        }
+                        Debug.Log($"[Picker LAN] PASS host={server} map={v.MapId}: same-name seats, two HUD rolls, shared Ready, separate arena, rank-led next round");
+                        yield return new WaitForSecondsRealtime(server?1.6f:.25f);
+                        Application.Quit(0);yield break;
+                    }
+                    if(session.LocalTurn){
+                        if(v.Phase==SupplyPhase.Roll&&!clicked){
+                            if(!roll.Root.activeInHierarchy||!roll.Button.interactable){Application.Quit(156);yield break;}
+                            roll.Button.onClick.Invoke();clicked=true;
+                        }else if(v.Phase==SupplyPhase.Fork&&!session.ShowingRoll)Choose(0);
+                        else if(v.Phase==SupplyPhase.Action)session.Act(SupplyMove.End);
+                    }
+                }
+                yield return new WaitForSecondsRealtime(.055f);
+            }
+            Debug.LogError("[Picker LAN] Expected board, readiness and arena before timeout.");
+            Application.Quit(157);
+        }
+
         private IEnumerator Proof(string path,bool menuOnly){
             Application.runInBackground=true;
             yield return null;
@@ -518,7 +618,38 @@ namespace Saban.UI
             int proofHistory=Array.IndexOf(args,"-supply-history-proof");
             int logistics=Array.IndexOf(args,"-supply-logistics-proof");
             int cueArg=Array.IndexOf(args,"-supply-first-turn-proof");
-            if(args.Contains("-supply-lan-copy-proof")){
+            if(args.Contains("-supply-ready-ui-proof")){
+                session.Practice("Tài",6,false,new SupplyRoomRules{MiniOnly=true,Rounds=5});
+                if(session.View.Phase!=SupplyPhase.MiniWaiting||!folkWaiting.gameObject.activeInHierarchy||
+                   arenaRoot.gameObject.activeInHierarchy||boardLayer.gameObject.activeInHierarchy||
+                   !waitingReady.Button.interactable||string.IsNullOrWhiteSpace(waitingRule.text)){
+                    Debug.LogError("[Ready interface] Visible rules, readiness roster or separate page missing.");Application.Quit(166);yield break;
+                }
+                if(args.Contains("-supply-arena-ui-proof")){
+                    waitingReady.Button.onClick.Invoke();
+                    yield return new WaitForSecondsRealtime(.4f);
+                    if(!arenaRoot.gameObject.activeInHierarchy||folkWaiting.gameObject.activeInHierarchy||
+                       boardLayer.gameObject.activeInHierarchy||map.gameObject.activeInHierarchy){
+                        Application.Quit(167);yield break;
+                    }
+                }
+                Debug.Log("[Ready interface] PASS");
+            }else if(args.Contains("-supply-picker-proof")){
+                practiceLobby=true;seats=2;Refresh();mapPicker.Button.onClick.Invoke();
+                if(!mapDrawer.gameObject.activeInHierarchy||mapRegions.Any(c=>!c.Root.activeInHierarchy)){
+                    Application.Quit(158);yield break;
+                }
+                for(int i=0;i<mapRegions.Length;i++){
+                    mapRegions[i].Button.onClick.Invoke();mapApply.Button.onClick.Invoke();
+                    if(practiceRules.Map!=RegionMap[i]||mapDrawer.gameObject.activeSelf){Application.Quit(159);yield break;}
+                    mapPicker.Button.onClick.Invoke();
+                }
+                mapRegions[0].Button.onClick.Invoke();
+                mapVariant.Button.onClick.Invoke();mapApply.Button.onClick.Invoke();
+                if(practiceRules.Map!=1){Application.Quit(161);yield break;}
+                mapPicker.Button.onClick.Invoke();
+                Debug.Log("[Map picker] PASS: four regions and Nam Rom variant");
+            }else if(args.Contains("-supply-lan-copy-proof")){
                 practiceLobby=true;seats=2;Refresh();
                 yield return new WaitForSecondsRealtime(.85f);
                 if(!VerifyRoomAddressHeader(args.Contains("-supply-lan-copy-feedback"))){
@@ -569,7 +700,7 @@ namespace Saban.UI
             }else if(args.Contains("-supply-cuchi-lobby-proof")){
                 practiceLobby=true;seats=SupplyRoomRules.BoardCapacity;practiceLook=2;
                 practiceRules.Map=SupplyRoomRules.QuangTriMap;practiceRules.Rounds=9;practiceRules.MiniOnly=false;
-                Refresh();hostSettings[1].Button.onClick.Invoke();
+                Refresh();mapPicker.Button.onClick.Invoke();mapRegions[3].Button.onClick.Invoke();mapApply.Button.onClick.Invoke();
                 yield return new WaitForSecondsRealtime(.75f);
                 if(!roomPage.gameObject.activeInHierarchy||practiceRules.Map!=SupplyRoomRules.CuChiMap||
                     !archiveCaption.gameObject.activeInHierarchy||mapOption.text!="Địa đạo Củ Chi"||
@@ -668,7 +799,7 @@ namespace Saban.UI
                 practiceLobby=true;seats=SupplyRoomRules.BoardCapacity;practiceLook=1;
                 practiceRules.Map=SupplyRoomRules.BachDangMap;practiceRules.Rounds=8;practiceRules.MiniOnly=false;
                 Refresh();
-                hostSettings[1].Button.onClick.Invoke();
+                mapPicker.Button.onClick.Invoke();mapRegions[2].Button.onClick.Invoke();mapApply.Button.onClick.Invoke();
                 yield return new WaitForSecondsRealtime(.74f);
                 if(!roomPage.gameObject.activeInHierarchy||practiceRules.Map!=SupplyRoomRules.QuangTriMap||
                     !archiveCaption.gameObject.activeInHierarchy||mapOption.text!="Thành cổ Quảng Trị"||
@@ -717,14 +848,14 @@ namespace Saban.UI
                 practiceLobby=true;seats=6;practiceLook=1;
                 practiceRules.Map=1;practiceRules.Rounds=5;practiceRules.MiniOnly=false;
                 Refresh();
-                hostSettings[1].Button.onClick.Invoke();
+                mapPicker.Button.onClick.Invoke();mapRegions[1].Button.onClick.Invoke();mapApply.Button.onClick.Invoke();
                 yield return new WaitForSecondsRealtime(.65f);
                 if(!roomPage.gameObject.activeInHierarchy||practiceRules.Map!=SupplyRoomRules.BachDangMap||
                     mapOption.text!="Bạch Đằng"||boardPostcards[practiceRules.Map]==null||
                     boardPostcard.texture!=boardPostcards[practiceRules.Map]||lobbyCards.Take(SupplyRoomRules.BoardCapacity).Any(c=>c.Pixels==null||!c.Portrait.enabled)){
                     Debug.LogError("[Tide lobby] Bạch Đằng selection or postcard missing");Application.Quit(81);yield break;
                 }
-                Debug.Log("[Tide lobby] Arrow from Nậm Rốm, Bạch Đằng postcard and six portraits PASS");
+                Debug.Log("[Tide lobby] Picker from Nậm Rốm, Bạch Đằng postcard and six portraits PASS");
             }else if(args.Contains("-supply-bach-tide-proof")){
                 int tideArgument=Array.IndexOf(args,"-supply-bach-tide-proof")+1;
                 if(tideArgument>=args.Length||(args[tideArgument]!="high"&&args[tideArgument]!="low")){
