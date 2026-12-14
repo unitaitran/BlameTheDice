@@ -137,11 +137,98 @@ namespace Saban.Combat
             pose=Matrix4x4.identity;
         }
 
+        // A single, solid, painted earthen relief. The supper setting is a
+        // civilian museum vignette, not a playable room or an extra path.
+        private void CassavaSupper()
+        {
+            var basePt=P(0,-gardenLevel,-11.3f);
+            Dab(basePt,7.1f,6.2f,.87f);
+            Dab(basePt,6.6f,6.1f,.72f,Glade);
+            // A continuous scalloped face returning into the existing soil
+            // section. Its grassy top and burnt-clay bands frame a lit centre.
+            Vector2[] lip={new(0,.25f),new(1.37f,.21f),new(2.78f,.03f),new(3.71f,-.32f),
+                new(4.32f,-1.19f),new(4.84f,-2.48f),new(5.36f,-2.81f),new(5.87f,-2.16f),
+                new(6.13f,.48f),new(6.23f,3.35f),new(6.24f,6.29f)};
+            Vector3 Bank(int k,int row){
+                var q=lip[Mathf.Abs(k)];
+                float r=R(301+k*37+row*13);
+                float crest=4.04f+.62f*Mathf.SmoothStep(0,1,Mathf.Abs(k)/5f)+.28f*r;
+                float y=row==6?crest:row==0?-.09f:row*.731f+r*.19f-.08f;
+                return basePt+P(Mathf.Sign(k)*q.x,y,q.y-.26f*Mathf.Pow(row/6f,4)+.062f*r);
+            }
+            int[] strata={0x533531,0x9C5231,0xCD7540,0xBD6034,0x91432E,0x60342B};
+            for(int k=1-lip.Length;k<lip.Length-1;k++){
+                float warm=Mathf.Clamp01(1-Mathf.Abs(k+.5f)/5.5f);
+                for(int j=0;j<6;j++){
+                    var tint=Ink(strata[j],.87f+warm*.34f);
+                    Face(Bank(k,j),Bank(k,j+1),Bank(k+1,j+1),Bank(k+1,j),tint,
+                        Ink(strata[j],.91f+warm*.39f),Ink(strata[j],.98f+warm*.36f),tint);
+                }
+                Vector3 a=Bank(k,6),b=Bank(k+1,6);
+                Quad(a,basePt+P(a.x,4.48f,7.12f),basePt+P(b.x,4.48f,7.12f),b,Ink(k%3==0?0x64783C:0x516C3A));
+                Twig(a,b,.103f,.11f,0x826038,6);
+                if(k%2==0)Shrub((a+b)*.5f+P(0,-.025f,.28f),317+k,.6f);
+                if(Mathf.Abs(k)<4)continue;
+                var root=Vector3.Lerp(a,b,.54f)-Up*.04f;
+                var fork=root+P(.095f,-.49f,-.14f);
+                Twig(root,fork,.056f,.044f,0x784021,5);
+                for(int s=-1;s<=1;s+=2)
+                    Twig(fork,fork+P(s*.12f,-.33f-R(k+s+89)*.63f,-.07f),.043f,.009f,0xB16A35,5);
+            }
+            for(int i=-2;i<=2;i++)CassavaPlant(basePt+P(i*1.96f,4.13f,2.9f+.51f*Mathf.Cos(i*4)),529+i,1.38f);
+
+            // One round woven tray on the solid back, above a low bamboo
+            // table. The tablecloth and the bowls share an indigo accent.
+            var tray=basePt+P(.23f,2.76f,-.17f);
+            Twig(tray,tray-Vector3.forward*.11f,1.18f,1.24f,0xE8A150,24,true);
+            for(int i=0;i<24;i++){
+                Vector3 Rim(int n,float r)=>tray+P(Mathf.Cos(n*Mathf.PI/12)*r,Mathf.Sin(n*Mathf.PI/12)*r,-.14f);
+                Twig(Rim(i,1.22f),Rim(i+1,1.22f),.066f,.066f,0x794328,6);
+                Twig(Rim(i,.94f),Rim(i+1,.94f),.038f,.038f,0x9B4F27,5);
+                if(i%2==0)Twig(Rim(i,.17f),Rim(i,.93f),.022f,.035f,0xB46536,4);
+            }
+            var table=basePt+P(0,0,-2.62f);
+            Beam(table+Up*.088f,P(8.16f,.18f,4.53f),0x754328);
+            for(int k=-8;k<=8;k++)
+                Beam(table+P(k*.464f,.201f,0),P(.455f,.066f,4.32f),k%2==0?0xC48642:0xB8743C);
+            for(int side=-1;side<=1;side+=2){
+                for(int j=-1;j<=1;j+=2){
+                    var leg=table+P(side*2.14f,.21f,j*.78f);
+                    Twig(leg,leg+Up*1.04f,.143f,.124f,0x784327,8,true);
+                    Twig(leg+Up*.72f,leg+Up*.9f,.148f,.148f,0xE0AD60,8);
+                }
+                var stool=table+P(side*3.27f,.23f,-.87f);
+                Twig(stool,stool+Up*.47f,.48f,.35f,0x593525,10);
+                Twig(stool+Up*.47f,stool+Up*.63f,.59f,.61f,0xCA813B,12,true);
+            }
+            Beam(table+Up*1.11f,P(4.94f,.22f,2.13f),0x65341F);
+            for(int k=-4;k<=4;k++)
+                Beam(table+P(0,1.275f,k*.24f),P(5.12f,.125f,.228f),k%3==1?0xCF8C42:0xE2A854);
+            Beam(table+P(.25f,1.357f,0),P(1.86f,.052f,2.21f),0x28636B);
+            Beam(table+P(.25f,.969f,-1.102f),P(1.86f,.806f,.054f),0x235761);
+            for(int k=-2;k<=2;k++)
+                Beam(table+P(.25f+k*.334f,.786f,-1.141f),P(.145f,.145f,.033f),0xF9CC83,0,0,45);
+            ReadingLight(table+P(-1.77f,1.34f,.08f),1.29f);
+            WovenBowl(table+P(1.78f,1.34f,.16f),1.16f);
+            for(int i=0;i<2;i++){
+                var bowl=table+P(-.36f+.97f*i,1.389f,-.24f+.38f*i);
+                Twig(bowl,bowl+Up*.36f,.19f,.436f,0xFFE4B0,14,true);
+                Twig(bowl+Up*.29f,bowl+Up*.346f,.407f,.439f,0x235761,14);
+                for(int j=0;j<2;j++)
+                    Twig(bowl+P(.37f,.395f,.16f+j*.08f),bowl+P(-.59f,.395f,-.28f+j*.08f),.026f,.033f,0x653620,5);
+            }
+        }
+
         private void CutawayWall()
         {
             // Letterpress-like section through layered soil. The front is
             // deliberately open; a continuous shelf separates the garden edge.
+            // Cover the footprint and the projection of its highest leaves
+            // towards the far bank. Keep the old section if the course moves.
+            bool supper=MuseumClear(0,-10,11)&&MuseumClear(1,-5.7f,11)&&MuseumClear(2,-1.1f,11);
+            if(supper)CassavaSupper();
             for(int k=-8;k<=8;k++){
+                if(supper&&Mathf.Abs(k)<=1)continue;
                 float x=4.16f*k;
                 var foot=P(x,-gardenLevel,-5.03f);
                 Dab(foot,4.1f,3.7f,.72f);
