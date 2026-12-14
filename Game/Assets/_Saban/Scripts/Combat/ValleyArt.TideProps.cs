@@ -31,7 +31,9 @@ namespace Saban.Combat
                         Rock(P(5.55f+row*.32f,.08f+row*.73f,z+j*.84f),P(.67f,.99f,.63f),i*7+j+row,((i+j)%2==0)?0x807863:0x797B6D);
                 if(i%2!=0)Twig(p-Up*.28f,p+Up*.68f,.109f,.084f,0x6A5036,6,true);
             }
-            Flush("Landings, riverside market and stone embankment");
+            var pond=Matrix4x4.TRS(P(26,0,-26.6f),Quaternion.Euler(0,-9,0),Vector3.one);
+            PondLiftNet(pond);
+            Flush("Landings, lift net, riverside market and stone embankment");
 
             // Watercraft move with the water, independently of the solid board.
             RiverBoat(-2,30.9f,-83,1.02f,true,0xDC923D);
@@ -84,6 +86,11 @@ namespace Saban.Combat
                 if(points.Count>56000)Flush("Tamarind groves");
             }
             Flush("Riverside shade");
+            var toPond=pond.inverse;
+            bool OnLanding(float x,float z){
+                var local=toPond.MultiplyPoint3x4(P(x,0,z));
+                return Mathf.Abs(local.x+7)<2.7f&&Mathf.Abs(local.z)<1.58f;
+            }
             bool OnJetty(float x,float z)=>Mathf.Abs(x)<8.42f&&
                 (x>0?Mathf.Abs(z+31.9f)<1.87f:
                 Mathf.Abs(z+33)<1.87f||Mathf.Abs(z+14.5f)<1.87f||Mathf.Abs(z-21.9f)<1.87f||Mathf.Abs(z-30.3f)<1.87f);
@@ -93,7 +100,7 @@ namespace Saban.Combat
                 float x=k%2==0?a:b,z=k%2==0?b:a;
                 if(k%5==0){x=26+Mathf.Cos(k)*(6.9f+2*R(s+4));z=-26+Mathf.Sin(k)*(6.3f+2*R(s+5));}
                 var at=Ground(x,z);
-                if(OnJetty(x,z)||at.y<-.24f||at.y>1.05f||!Clear(new Vector2(x,z),2f))continue;
+                if(OnJetty(x,z)||OnLanding(x,z)||at.y<-.24f||at.y>1.05f||!Clear(new Vector2(x,z),2f))continue;
                 float h=.46f+R(s+3)*.91f;
                 Grass(at,s,h,true);
                 if(k%3!=0){
@@ -108,7 +115,7 @@ namespace Saban.Combat
                 int s=4011+k*13;
                 float x=(R(s)-.5f)*99,z=(R(s+1)-.5f)*99;
                 Vector2 p=new(x,z);Vector3 at=Ground(x,z);
-                if(OnJetty(x,z)||at.y<.21f||!Clear(p,1.88f)||!FreeOfRoofs(p,2.21f))continue;
+                if(OnJetty(x,z)||OnLanding(x,z)||at.y<.21f||!Clear(p,1.88f)||!FreeOfRoofs(p,2.21f))continue;
                 if(k%8==0&&Clear(p,2.76f))Shrub(at,s,.48f+R(s+2)*.47f);
                 else if(k%5==1||x>0&&z<0&&k%3==1){
                     Dab(at,.45f,.35f,.68f);
@@ -121,6 +128,62 @@ namespace Saban.Combat
 
         // These helpers use local coordinates so each prop is assembled once into
         // the district mesh. No independent renderer, rigidbody or update per plank.
+        // A still fishing tableau on the inner pond. Only the skiffs ride the tide;
+        // the platform is rooted into the bed and the lifted weave clears high water.
+        private void PondLiftNet(Matrix4x4 frame)
+        {
+            pose=frame;
+            const int cane=0xD9A450,bind=0x6C4531,flax=0xE8CA8D;
+            for(int i=0;i<14;i++)
+                Beam(P(-9.13f+i*.33f,.71f,0),P(.319f,.145f,2.41f),i%3==0?0xAC7647:0x976138);
+            for(int s=-1;s<=1;s+=2){
+                Beam(P(-7,.579f,s*.87f),P(4.55f,.16f,.14f),0x684331);
+                for(int i=0;i<3;i++){
+                    var foot=P(-9+i*1.98f,0,s*.93f);
+                    var world=frame.MultiplyPoint3x4(foot);
+                    Twig(foot+Up*(Ground(world.x,world.z).y-.15f),foot+Up*.98f,.13f,.11f,bind,7,true);
+                    Twig(foot+Up*.82f,foot+Up*.93f,.126f,.126f,flax,7);
+                }
+                Twig(P(-5.04f,.85f,s*.92f),P(-5.04f,2.64f,s*.07f),.113f,.089f,cane,6,true);
+                Twig(P(-6.24f,.78f,s*.69f),P(-5.04f,2.38f,s*.19f),.08f,.061f,bind,6);
+            }
+            var basket=P(-7.29f,.785f,-.61f);
+            Basket(basket,0x93C2AE);
+            for(int i=0;i<16;i++){
+                float a=i*Mathf.PI/8;
+                Twig(basket+Radial(a)*.238f,basket+Radial(a+.17f)*.34f+Up*.345f,.017f,.018f,flax);
+            }
+            var pivot=P(-5.04f,2.57f,0);
+            var hub=P(0,4.08f,0);
+            Twig(pivot+(pivot-hub)*.65f,hub,.132f,.081f,cane,7,true);
+            Twig(pivot-Up*.115f,pivot+Up*.13f,.203f,.19f,bind,8,true);
+            Twig(hub-Up*.22f,hub+Up*.12f,.156f,.129f,bind,7,true);
+
+            // Parabolic ribs meet four raised corners. A sparse open lattice
+            // leaves the tide colour visible without a transparent material.
+            Vector3 Net(float u,float v)=>P(3.29f*u*(.87f+.13f*v*v),
+                .47f+.32f*(u*u+v*v)+.53f*u*u*v*v,2.73f*v*(.87f+.13f*u*u));
+            for(int x=-1;x<=1;x+=2)for(int z=-1;z<=1;z+=2){
+                var tip=Net(x,z);
+                var last=hub;
+                for(int k=1;k<=9;k++){
+                    float t=k/9f;
+                    var next=Vector3.Lerp(hub,tip,t)+Up*(2.14f*t*(1-t));
+                    Twig(last,next,.083f-.038f*t,.08f-.038f*t,k==2||k==6?0xA07335:cane,6);
+                    last=next;
+                }
+                Twig(tip-Up*.075f,tip+Up*.09f,.087f,.077f,bind,6,true);
+            }
+            for(int i=-5;i<=5;i++)for(int j=-5;j<5;j++){
+                float t=i*.2f,a=j*.2f,b=(j+1)*.2f;
+                bool rim=Mathf.Abs(i)==5;
+                float r=rim?.048f:.021f;
+                Twig(Net(t,a),Net(t,b),r,r,rim?cane:flax);
+                Twig(Net(a,t),Net(b,t),r,r,rim?cane:flax);
+            }
+            pose=Matrix4x4.identity;
+        }
+
         private void Mooring(int bank,float z,float h)
         {
             var p=P(5.54f*bank,h,z);
