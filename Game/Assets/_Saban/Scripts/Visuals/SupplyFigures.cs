@@ -13,7 +13,7 @@ namespace Saban.Visuals
             int rgb=(tint.r<<16)|(tint.g<<8)|tint.b;
             var model=new General("Dân công","Tiếp tế","",original.Hat,GeneralProp.Pack,
                 original.Face,original.Locks,rgb,0xe1bd83,original.Sky);
-            return new GeneralFigure(model,parent,true).Root;
+            return new GeneralFigure(model,parent,true,boardRig:true).Root;
         }
     }
 }

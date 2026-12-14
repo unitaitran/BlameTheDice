@@ -8,7 +8,7 @@ namespace Saban.UI
     public sealed partial class SupplyBoardScreen
     {
         private RectTransform settingsOverlay,settingsCard,leaveConfirmation;
-        private TMP_Text soundValue,lightValue,fpsValue,windowValue,settingsNotice;
+        private TMP_Text soundValue,lightValue,fpsValue,windowValue,settingsNotice,leaveNotice;
         private CanvasGroup mapInputGroup,playInputGroup;
         private int soundStep,lightStep,fpsStep;
         private static readonly int[] FrameLimits={60,120,-1};
@@ -32,12 +32,12 @@ namespace Saban.UI
             Text(settingsCard,"Chế độ màn hình",16,Paper,24,265,218,36,true);
             windowValue=Button(settingsCard,"",255,265,151,36,ToggleWindow,false,15).Label;
             Text(settingsCard,"Ctrl xem bản đồ · WASD di chuyển",14,Muted,24,321,384,26);
-            Text(settingsCard,"Space gieo xúc xắc / Canh nhịp",14,Muted,24,346,384,26);
+            Text(settingsCard,"Space: gieo xúc xắc",14,Muted,24,346,384,26);
             Button(settingsCard,"Tiếp tục",24,400,177,48,CloseSettings,true,17);
             Button(settingsCard,"Rời phòng",228,400,178,48,()=>ShowLeave(true),false,17);
             leaveConfirmation=Panel(settingsOverlay,"Leave confirmation",583,329,434,224,new Color32(30,37,36,255));
             Text(leaveConfirmation,"RỜI PHÒNG?",21,Paper,22,13,390,42,true);
-            Text(leaveConfirmation,"Bạn sẽ quay về menu. Nếu là chủ phòng, trận LAN sẽ kết thúc.",16,Muted,22,62,390,67);
+            leaveNotice=Text(leaveConfirmation,"",16,Muted,22,62,390,67);
             Button(leaveConfirmation,"Ở lại",22,155,185,47,()=>ShowLeave(false),false,16);
             Button(leaveConfirmation,"Rời phòng",223,155,185,47,LeaveFromSettings,true,16);
             leaveConfirmation.gameObject.SetActive(false);
@@ -76,7 +76,9 @@ namespace Saban.UI
             windowValue.text=full?"Toàn màn hình":"Cửa sổ";
         }
         private void UpdateSettingsHotkey(){
-            if((!play.gameObject.activeSelf&&!SettingsOpen)||Keyboard.current?.escapeKey.wasPressedThisFrame!=true)return;
+            if(Keyboard.current?.escapeKey.wasPressedThisFrame!=true)return;
+            if(mapDrawer!=null&&mapDrawer.gameObject.activeInHierarchy){mapDrawer.gameObject.SetActive(false);return;}
+            if(!play.gameObject.activeSelf&&!SettingsOpen)return;
             if(SettingsOpen){
                 if(leaveConfirmation.gameObject.activeSelf)ShowLeave(false);
                 else CloseSettings();
@@ -89,11 +91,21 @@ namespace Saban.UI
             mapInputGroup.interactable=mapInputGroup.blocksRaycasts=false;
             playInputGroup.interactable=playInputGroup.blocksRaycasts=false;
             settingsOverlay.gameObject.SetActive(true);
+            firstCue.gameObject.SetActive(false);
+            replayCues.Root.SetActive(play.gameObject.activeSelf&&!session.View.MiniOnly&&!handoff.gameObject.activeSelf&&
+                session.View.Phase!=Saban.Core.SupplyPhase.Minigame&&session.View.Phase!=Saban.Core.SupplyPhase.Finished);
             settingsNotice.text=play.gameObject.activeSelf?"Trận vẫn tiếp tục khi mở cài đặt.":"";
             windowValue.text=Screen.fullScreen?"Toàn màn hình":"Cửa sổ";
             ShowLeave(false);
         }
         private void ShowLeave(bool show){
+            if(show){
+                var phase=session.View.Phase;
+                bool plainGuest=session.Online&&!session.IsHost&&!session.SecureRoom&&
+                    phase!=Saban.Core.SupplyPhase.Lobby&&phase!=Saban.Core.SupplyPhase.Finished;
+                leaveNotice.text=plainGuest?"Rời phòng bây giờ, bạn sẽ không thể vào lại trận này.":
+                    "Bạn sẽ quay về menu. Nếu là chủ phòng, trận LAN sẽ kết thúc.";
+            }
             settingsCard.gameObject.SetActive(!show);
             leaveConfirmation.gameObject.SetActive(show);
         }

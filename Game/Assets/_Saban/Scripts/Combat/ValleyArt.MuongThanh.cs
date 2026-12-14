@@ -9,11 +9,11 @@ namespace Saban.Combat
         // readable: the Nậm Rốm runs through the low basin; the A1 form is east of it.
         public static readonly Vector3 MuongThanhBridgePoint = new Vector3(28,1.1f,18);
         public static readonly Vector3 NamRomPoint = new Vector3(30,.38f,31);
-        public static readonly Vector3 A1Point = new Vector3(59,5.2f,11.4f);
+        public static readonly Vector3 A1Point = new Vector3(71.3f,7.9f,11.5f);
 
         public static float SupplyRiverX(float z)
         {
-            float envelope=Mathf.Clamp01(Mathf.Abs(z-18)/5f)*Mathf.Clamp01(Mathf.Abs(z-4)/3f);
+            float envelope=Mathf.Clamp01(Mathf.Abs(z-18)/5f)*Mathf.Clamp01(Mathf.Abs(z+11)/3f);
             return 28f+envelope*(1.55f*Mathf.Sin((z-1f)*.163f)+.64f*Mathf.Sin(z*.31f));
         }
 
@@ -28,15 +28,15 @@ namespace Saban.Combat
         {
             float n=Mathf.PerlinNoise(x*.044f+17,z*.052f+6);
             float broad=Mathf.PerlinNoise(x*.021f+31,z*.028f+42);
-            float left=Mathf.SmoothStep(0,1,Mathf.InverseLerp(1,28,-x));
-            float right=Mathf.SmoothStep(0,1,Mathf.InverseLerp(3,35,x-56));
-            float north=Mathf.SmoothStep(0,1,Mathf.InverseLerp(5,42,z-36));
+            float left=Mathf.SmoothStep(0,1,Mathf.InverseLerp(2,33,-x));
+            float right=Mathf.SmoothStep(0,1,Mathf.InverseLerp(2,34,x-56));
+            float north=Mathf.SmoothStep(0,1,Mathf.InverseLerp(5,46,z-39));
             float south=Mathf.SmoothStep(0,1,Mathf.InverseLerp(8,36,-z));
             float confine=Mathf.SmoothStep(0,1,Mathf.InverseLerp(2,10,Mathf.Abs(x-SupplyRiverX(z))));
             float rim=Mathf.Max(left,right);
             float ridge=rim*(5.2f+15.2f*n+3.35f*broad)+Mathf.Max(north,south)*(1.9f+6.1f*broad);
             float baseY=-.012f+ridge*confine;
-            var rel=new Vector2((x-59.25f)/6.15f,(z-11.85f)/7.8f);
+            var rel=new Vector2((x-71.3f)/8.1f,(z-11.5f)/8.8f);
             float shelf=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.82f,1.54f,rel.magnitude));
             return Mathf.Lerp(baseY,SummitDeckY,shelf);
         }

@@ -76,6 +76,65 @@ namespace Saban.Combat
             for(int i=1;i<3;i++)Twig(a+Up*(.19f*i),b+Up*(.19f*i),.026f,.025f,0xa2875a,5,true);
         }
 
+        // A decorative bamboo irrigation wheel for the stylised valley, not
+        // a surveyed landmark. Static vertex colours share the village batch.
+        private void PaddyWheel(Vector2 bend)
+        {
+            Vector3 basePt=Ground(bend.x,bend.y);
+            Vector3 axis=P(.8660254f,0,.5f),along=P(-.5f,0,.8660254f);
+            Vector3 hub=basePt+Up*2.13f;
+            const int pieces=24;
+            Vector3 Rim(int i,float radius,float offset){
+                float a=i*(2*Mathf.PI/pieces);
+                return hub+axis*offset+(along*Mathf.Cos(a)+Up*Mathf.Sin(a))*radius;
+            }
+            for(int s=-1;s<=1;s+=2){
+                var joint=hub+axis*(s*.88f);
+                for(int j=-1;j<=1;j+=2){
+                    var foot=basePt+axis*(s*1.06f)+along*(j*1.24f);
+                    Twig(foot-Up*.16f,joint+Up*.11f,.119f,.084f,0x78422A,7,true);
+                    Dab(foot,.53f,.41f,.5f);
+                }
+                Twig(joint-Up*.17f,joint+Up*.17f,.176f,.159f,0xD9A55C,8,true);
+                Twig(hub,hub+axis*(1.08f*s),.237f,.172f,0x603421,10,true);
+                Twig(hub+axis*(.24f*s),hub+axis*(.51f*s),.326f,.31f,0xB95F2B,12,true);
+                Twig(hub+axis*(.41f*s),hub+axis*(.465f*s),.337f,.337f,0xE8B567,12);
+                float face=s*.35f;
+                for(int i=0;i<pieces;i++){
+                    Twig(Rim(i,2.11f,face),Rim(i+1,2.11f,face),.077f,.079f,0xE5A54C,6);
+                    Twig(Rim(i,1.67f,face),Rim(i+1,1.67f,face),.055f,.055f,0xA66834,5);
+                    if(i%2!=0)continue;
+                    Twig(Rim(i,.22f,face),Rim(i,2.21f,face),.068f,.046f,0xD3994D,6,true);
+                    Twig(Rim(i,1.6f,face),Rim(i,1.74f,face),.085f,.085f,0x804522,6);
+                }
+            }
+            // Hollow, tilted bamboo cups and their darker bindings.
+            for(int i=0;i<pieces;i+=2){
+                var a=Rim(i,2.14f,.46f);
+                var b=Rim(i,2.14f,-.54f)+along*.11f+Up*.12f;
+                Twig(a,b,.128f,.148f,0xB57536,8,true);
+                Twig(Vector3.Lerp(a,b,.72f),Vector3.Lerp(a,b,.82f),.159f,.16f,0x764126,8);
+                Twig(b,b-axis*.024f,.105f,.108f,0x4B2D20,8,true);
+                Twig(Rim(i+1,2.10f,-.39f),Rim(i+1,2.10f,.39f),.094f,.093f,0x90522B,6,true);
+            }
+
+            // A narrow raised flume slopes into one small seed bed. Reuse the
+            // same low rice parcels as the larger fields further up the river.
+            var inlet=basePt+P(-1.52f,2.81f,.89f);
+            var outlet=basePt+P(-4.76f,1.56f,3.17f);
+            var side=Vector3.Cross(Up,outlet-inlet).normalized*.163f;
+            for(int j=-1;j<=1;j+=2)
+                Twig(inlet+side*j,outlet+side*j,.091f,.085f,0xD8A151,7,true);
+            Twig(inlet-Up*.074f,outlet-Up*.074f,.15f,.144f,0x885129,7,true);
+            Twig(inlet+Up*.034f,outlet+Up*.034f,.069f,.07f,0x78B6A6,6,true);
+            for(int i=0;i<3;i++){
+                var p=Vector3.Lerp(inlet,outlet,.12f+i*.395f);
+                Twig(Ground(p.x,p.z)-Up*.08f,p-Up*.12f,.093f,.068f,0x70412A,6);
+                Twig(p-side*1.57f-Up*.137f,p+side*1.57f-Up*.137f,.069f,.069f,0xA96E34,6,true);
+            }
+            Twig(outlet,outlet-Up*1.49f,.057f,.027f,0xA6CEBD,5);
+        }
+
         private void SmallVillageDetails(System.Func<Vector2,float,bool> near,System.Func<Vector2,float,bool> free)
         {
             bool Safe(Vector2 q,float radius,float height)

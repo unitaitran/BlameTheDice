@@ -18,7 +18,7 @@ namespace Saban.Combat
             art.map = DienBienLayout.Create(.24f);
             art.muongThanh=true;
             art.Initialise(shader);
-            art.earth.SetFloat("_MuongThanh",1);
+            art.earth.SetFloat("_MuongThanh",1);art.timber.SetFloat("_MuongThanh",1);
             art.ConfigureGrade(spaces,links,route);
             var paths = new List<Vector2[]>();
             for(int i=0;i<spaces.Length;i++)
@@ -108,6 +108,28 @@ namespace Saban.Combat
                     break;
                 }
             }
+            // Reserve the wheel, trough and nursery separately. Sample the whole
+            // projected silhouette of each footprint against every curved edge,
+            // not just the nearest tile. The close view has a 4.6:14.3:20.4 offset.
+            const float bendZ=-2.35f;
+            var wheel=new Vector2(SupplyRiverX(bendZ)-.28f*SupplyRiverHalf(bendZ),bendZ);
+            var trough=wheel+new Vector2(-3.14f,2.03f);
+            var nursery=wheel+new Vector2(-4.2f,4.4f);
+            bool WheelClear(Vector2 q,float radius,float height){
+                if(CampaignFootprint(q)||ScarField(q)||!Free(q,radius)||!Open(q,radius,height))return false;
+                var tip=new Vector2(4.6f,20.4f)*(height/14.3f);
+                // The extra .40 covers half the spacing between projected samples.
+                for(int i=0;i<=10;i++)
+                    if(NearPath(q+tip*(i*.1f),radius+1.95f))return false;
+                return true;
+            }
+            bool hasWheel=WheelClear(wheel,2.62f,4.75f)&&WheelClear(trough,2.35f,3.1f)&&WheelClear(nursery,2.4f,.65f);
+            if(hasWheel){
+                art.PaddyWheel(wheel);
+                art.PaddyMosaic(nursery-new Vector2(1.55f,1.24f),new Vector2(3.08f,2.46f),743,NearPath,Free);
+                occupied.Add((wheel,2.62f));occupied.Add((trough,2.35f));occupied.Add((nursery,2.4f));
+            }
+            bool WheelBank(Vector2 q)=>hasWheel&&(q-wheel).sqrMagnitude<2.65f*2.65f;
             art.Flush("Stilt houses and rice storeyards");
 
             var fields=new[]{
@@ -191,7 +213,7 @@ namespace Saban.Combat
                 float z=(i+R(s))*52/226-8;
                 float center=SupplyRiverX(z);
                 float x=center+(SupplyRiverHalf(z)+.35f*R(s+2))*(i%2==0?1:-1);
-                if(NearPath(new Vector2(x,z),2.02f))continue;
+                if(WheelBank(new Vector2(x,z))||NearPath(new Vector2(x,z),2.02f))continue;
                 Vector3 p=art.Ground(x,z);
                 float r=.092f+.26f*R(s+1);
                 art.Rock(p,P(r,r*.84f,r*1.23f),s,Stone[s%Stone.Length]);
@@ -205,14 +227,15 @@ namespace Saban.Combat
                 }
             }
             art.Flush("Riverbank and ripples");
-            art.RiverVerge(NearPath);
+            art.RiverVerge((q,r)=>WheelBank(q)||NearPath(q,r));
             art.MuongThanhRidgeGroves(NearPath);
             art.PeriodDetails(NearPath,(q,rad)=>Free(q,rad)&&!Field(q)&&!CampaignFootprint(q));
             art.ForestEdges(NearPath,(q,rad)=>Free(q,rad)&&!Field(q)&&!CampaignFootprint(q)&&!ScarField(q));
             art.CampaignTableaux(NearPath);
             art.ValleyScars(NearPath);
             art.SupplyBridge(18);
-            art.Bridge(4,2.78f,false);
+            art.Bridge(-11,2.78f,false);
+            art.BasinZones(NearPath);
             art.Finish();
             return art;
         }

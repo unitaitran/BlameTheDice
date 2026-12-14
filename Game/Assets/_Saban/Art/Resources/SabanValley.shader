@@ -49,8 +49,8 @@ Shader "Saban/Valley"
             // scuffs / blades are sampled in metres so the route stays sharp when zoomed.
             half3 Earth(float2 p, half outside, out half bakedShade)
             {
-                half4 mask = SAMPLE_TEXTURE2D(_Wash, sampler_Wash, (p + 12) / float2(80,60));
-                half boardMargin = _MuongThanh>.5 ? max(max(-p.x,p.x-60),max(-p.y,p.y-39)) : outside;
+                half4 mask = SAMPLE_TEXTURE2D(_Wash, sampler_Wash, (_MuongThanh>.5?(p+float2(34,26))/float2(132,112):(p+12)/float2(80,60)));
+                half boardMargin = _MuongThanh>.5 ? max(max(-p.x-25,p.x-83),max(-p.y-24,p.y-73)) : outside;
                 mask *= _MuongThanh>.5 ? 1-smoothstep(6.5,9.8,boardMargin) : 1-smoothstep(9,11.95,outside);
                 bakedShade = mask.a;
                 half4 big = Brush(p * .00147);
@@ -90,7 +90,7 @@ Shader "Saban/Valley"
                 if (_MuongThanh > .5)
                 {
                     float z=p.y;
-                    float center=28.0+saturate(abs(z-18.0)/5.0)*saturate(abs(z-4.0)/3.0)*
+                    float center=28.0+saturate(abs(z-18.0)/5.0)*saturate(abs(z+11.0)/3.0)*
                         (1.55*sin((z-1.0)*.163)+.64*sin(z*.31));
                     float halfWidth=1.32+.51*(1-smoothstep(0,1,abs(z-18.0)/3.4))+.13*sin(z*.3);
                     river=abs(p.x-center)*1.26/halfWidth;
@@ -120,7 +120,7 @@ Shader "Saban/Valley"
             half4 Frag(FragIn i) : SV_Target
             {
                 float2 p = i.world.xz;
-                half outside = max(abs(p.x-28)-28, abs(p.y-18)-18);
+                half outside = _MuongThanh>.5?max(abs(p.x-28)-54,abs(p.y-28)-45):max(abs(p.x-28)-28,abs(p.y-18)-18);
                 half3 n = normalize(i.n);
                 half3 color = i.color.rgb;
                 half bakedShade = 0;

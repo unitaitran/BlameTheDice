@@ -6,7 +6,7 @@ namespace Saban.Combat
 {
     public sealed partial class ValleyArt
     {
-        public const float SummitDeckY=4.12f;
+        public const float SummitDeckY=7.12f;
         private Vector2[] gradeSpaces;
         private float[] gradePads;
         private readonly List<GradeSegment> hillLanes=new();
@@ -36,12 +36,12 @@ namespace Saban.Combat
             for(int i=0;i<spaces.Length;i++)
                 gradePads[i]=i switch {
                     21 or 22 or 45=>SummitDeckY,
-                    19 or 20=>.43f, 23=>.15f, 44=>.24f,
+                    13 or 14 or 26 or 27=>.06f,
                     _=>NaturalMuongThanhHeight(spaces[i].x,spaces[i].y)
                 };
             for(int i=0;i<spaces.Length;i++)
                 foreach(int j in links[i])
-                    if((i is 19 or 20 or 21 or 22 or 23 or 43 or 44 or 45)){
+                    if(Mathf.Max(gradePads[i],gradePads[j])>.65f){
                         var lane=route(i,j);
                         var lengths=new float[lane.Length];
                         for(int k=1;k<lane.Length;k++)
@@ -69,9 +69,9 @@ namespace Saban.Combat
             long key=((long)x<<32)|(uint)z;
             if(sculptedSamples.TryGetValue(key,out float known))return known;
             float h=NaturalMuongThanhHeight(x,z);
-            if(gradeSpaces!=null && x>=-3 && x<=74 && z>=-10&&z<=55){
+            if(gradeSpaces!=null && x>=-40&&x<=101&&z>=-31&&z<=92){
                 var p=new Vector2(x,z);
-                if(x>46&&z<31){
+                if(hillLanes.Count>0){
                     float nearest=99,desired=h;
                     foreach(var l in hillLanes){
                         float d=l.DistanceSquared(p,out float y);

@@ -16,18 +16,20 @@ namespace Saban.UI
         }
         private void SpacePressed(InputAction.CallbackContext _)=>TryBoardSpace();
         private void TryBoardSpace(){
-            if(!play.gameObject.activeSelf||!MayShowGear())return;
-            if(session.View.Phase==SupplyPhase.Roll)TakeMove(SupplyMove.Roll);
-            else if(session.View.Phase==SupplyPhase.Minigame)PlayMiniButton();
+            if(!play.gameObject.activeSelf||SettingsOpen||handoff.gameObject.activeSelf)return;
+            if(TryFolkWaitingReady())return;
+            if(session.View.Phase==SupplyPhase.Minigame)PlayMiniButton();
+            else if(session.View.Phase==SupplyPhase.Roll)TakeMove(SupplyMove.Roll);
         }
         private string BranchTooltip(int node,string tail=""){
             var v=session.View;
             if(v.Phase!=SupplyPhase.Fork)return "";
-            var trace=SupplyGeometry.BranchTrace(v.Players[v.Active].Node,node,v.Left,out bool nextChoice);
+            var trace=SupplyGeometry.BranchTrace(v.MapId,v.Round,v.Players[v.Active].Node,node,v.Left,out bool nextChoice);
             if(trace.Length==0)return "";
             int last=trace[trace.Length-1];
             string option=nextChoice?$"Tới ngã rẽ sau {trace.Length} bước":$"Dừng: {TileDescription(last)}";
-            return $"Qua {Places[node]}\n{option}"+tail;
+            string heading=RiverBoard||ArchiveBoard?PlaceAt(node):$"{SupplyGeometry.District(v.MapId,node)} · {Places[node]}";
+            return heading+"\n"+option+tail;
         }
 
         private InputAction boardSpace;
@@ -80,6 +82,11 @@ namespace Saban.UI
         private string ActionDescription(){
             if(!session.LocalTurn)return "";
             var p=OwnPawn();
+            if(MuseumBoard)return DeskBenefit(p.Node);
+            if(ArchiveBoard)return "Nộp trọn bộ tại bàn trưng bày · +1 album";
+            if(RiverBoard)return session.View.Tile(p.Node)==SupplyTile.Delivery?
+                "Gửi về chợ: "+CrateList(p.CargoKinds&~session.View.DeliveredKinds):
+                "Nhận kiện: "+CrateList(SupplyRoomRules.CrateAt(p.Node));
             return session.View.Tile(p.Node)==SupplyTile.Delivery?$"Giao {p.Cargo} bao gạo":p.Item==SupplyItem.Bicycle?"Nhận 2 bao gạo bằng xe đạp thồ":"Nhận 1 bao gạo";
         }
         private string TargetDescription(int seat){
@@ -87,7 +94,7 @@ namespace Saban.UI
             if(aimMask==0||(aimMask&(1<<seat))==0||seat>=v.Players.Length)return "";
             int landing=session.PullSpot(seat);
             return Item(OwnPawn().Item)+" · "+v.Players[seat].Name+
-                (landing>=0?" → "+Places[landing]:"")+
+                (landing>=0?" → "+PlaceAt(landing):"")+
                 (targetSeat==seat?"\nBấm lại để dùng.":"\nBấm để chọn.");
         }
         private void SelectPawn(int seat){
@@ -134,8 +141,12 @@ namespace Saban.UI
             bool pointingAction=controls&&!session.ShowingRoll&&aimMask==0&&boxKey<0&&(rollHere||rewardHere||
                 (primary.Root.activeSelf&&session.View.Phase==SupplyPhase.Action));
             if(pointingAction&&MapPoint(camera,boardWorld.PawnPoint(session.View.Active,1.75f),out var actionAt)){
+                // Align the clickable action above the hat, or beside it near the top edge.
+                if(MapPoint(camera,boardWorld.PawnPoint(session.View.Active,2.75f),out var crown)&&crown.y>58)
+                    actionAt=new Vector2(crown.x,crown.y-26);
+                else actionAt.x+=actionAt.x>Width*.5f?-72:72;
                 worldAction.Root.SetActive(true);
-                worldAction.Rect.anchoredPosition=new Vector2(actionAt.x-18,-actionAt.y+12);
+                worldAction.Rect.anchoredPosition=new Vector2(actionAt.x-18,-actionAt.y+18);
                 worldActionImage.sprite=rollHere?GearSprite(10):rewardHere?GearSprite(21):primaryIcon.sprite;
             }else worldAction.Root.SetActive(false);
             for(int i=0;i<mapActions.Length;i++){
@@ -143,6 +154,18 @@ namespace Saban.UI
                 if(!a.Root.activeSelf)continue;
                 Vector2 at=default;
                 bool on=controls&&MapPoint(camera,boardWorld.Marker(i)+Vector3.up*.45f,out at);
+                if(on){
+                    // Keep a destination clickable even when another pawn occupies it.
+                    var v=session.View;
+                    bool slide=false;
+                    for(int seat=0;seat<v.Players.Length;seat++){
+                        if(seat==v.Active||v.Players[seat].Node!=i)continue;
+                        if(MapPoint(camera,boardWorld.PawnPoint(seat,2.75f),out var head)&&head.y>58)
+                            at.y=Mathf.Min(at.y,head.y-22);
+                        else slide=true;
+                    }
+                    if(slide)at.x+=at.x>Width*.5f?-72:72;
+                }
                 a.Rect.localScale=on?Vector3.one:Vector3.zero;
                 if(on)a.Rect.anchoredPosition=new Vector2(at.x-16,-at.y+17);
             }
@@ -163,7 +186,7 @@ namespace Saban.UI
                 (flightPanel.gameObject.activeSelf&&RectTransformUtility.RectangleContainsScreenPoint(flightPanel,pointer,eventCamera));
         }
         private void DirectInput(Camera camera){
-            if(!play.gameObject.activeSelf||!MayShowGear()||session.ShowingRoll){
+            if(!play.gameObject.activeSelf||!MayShowGear()||session.ShowingRoll||session.View.Phase==SupplyPhase.Minigame){
                 hoverPawn=hoverCell=hoverBranch=-1;
                 boardWorld.ShowMapHover(-1,-1);boardWorld.ShowForkPreview(-1);
                 return;
@@ -186,23 +209,33 @@ namespace Saban.UI
             ShapePointer(v,pointer,tile,open);
             if(open&&mouse.leftButton.wasPressedThisFrame&&!gearCommitting)ClickMap(v,pointer,tile);
         }
+        private bool? proofRouteInspect;
+        private bool RouteInspectHeld=>proofRouteInspect??(Keyboard.current?.shiftKey.isPressed==true);
+
+        private bool IsForkTipControl(RectTransform rect){
+            if(session.View.Phase!=SupplyPhase.Fork)return false;
+            if(rect==left.Rect||rect==right.Rect)return true;
+            foreach(int next in RouteOptions(session.View))
+                if(rect==mapActions[next].Rect)return true;
+            return false;
+        }
+        private int ForkBranchUnderPointer(SupplyView v,Vector2 pointer,int tile,Camera eventCamera){
+            var exits=RouteOptions(v);
+            for(int j=0;j<exits.Length;j++){
+                var pin=mapActions[exits[j]];
+                var shortcut=j==0?left:right;
+                if((pin.Root.activeInHierarchy&&pin.Rect.localScale.x>0&&RectTransformUtility.RectangleContainsScreenPoint(pin.Rect,pointer,eventCamera))||
+                    (j<2&&shortcut.Root.activeInHierarchy&&RectTransformUtility.RectangleContainsScreenPoint(shortcut.Rect,pointer,eventCamera)))
+                    return exits[j];
+            }
+            return tile>=0&&System.Array.IndexOf(exits,tile)>=0?tile:-1;
+        }
         private void ShapePointer(SupplyView v,Vector2 pointer,int tile,bool open){
             hoverPawn=aimMask!=0&&open?boardWorld.PawnUnder(pointer,aimMask):-1;
             hoverCell=v.Phase==SupplyPhase.Flight?tile:-1;
-            var p=v.Players[v.Active];hoverBranch=-1;
-            if(v.Phase==SupplyPhase.Fork){
-                var exits=SupplyMap.Next[p.Node];
-                if(tile>=0&&System.Array.IndexOf(exits,tile)>=0)hoverBranch=tile;
-                Camera canvasCamera=canvas.renderMode==RenderMode.ScreenSpaceOverlay?null:Camera.main;
-                for(int j=0;j<exits.Length;j++){
-                    var pin=mapActions[exits[j]];
-                    var shortcut=j==0?left:right;
-                    if((pin.Root.activeInHierarchy&&pin.Rect.localScale.x>0&&RectTransformUtility.RectangleContainsScreenPoint(pin.Rect,pointer,canvasCamera))||
-                        (shortcut.Root.activeInHierarchy&&RectTransformUtility.RectangleContainsScreenPoint(shortcut.Rect,pointer,canvasCamera)))
-                        hoverBranch=exits[j];
-                }
-            }
-            boardWorld.ShowForkPreview(hoverBranch);
+            Camera canvasCamera=canvas.renderMode==RenderMode.ScreenSpaceOverlay?null:Camera.main;
+            hoverBranch=v.Phase==SupplyPhase.Fork?ForkBranchUnderPointer(v,pointer,tile,canvasCamera):-1;
+            boardWorld.ShowForkPreview(RouteInspectHeld?hoverBranch:-1);
             int candidate=targetSeat>=0?targetSeat:hoverPawn;
             if(aimMask!=0)boardWorld.ShowItemTargets(aimMask,candidate,candidate>=0?session.PullSpot(candidate):-1);
             int pointed=hoverCell>=0?hoverCell:hoverBranch>=0?hoverBranch:open&&aimMask==0&&v.Phase!=SupplyPhase.Minigame?tile:-1;
@@ -218,7 +251,7 @@ namespace Saban.UI
             }
             if(boxKey>=0)return;
             if(v.Phase==SupplyPhase.Flight&&tile>=0){TakeMove(SupplyMove.ChooseFlight,tile);return;}
-            if(v.Phase==SupplyPhase.Fork&&tile>=0&&System.Array.IndexOf(SupplyMap.Next[p.Node],tile)>=0){TakeMove(SupplyMove.Branch,tile);return;}
+            if(v.Phase==SupplyPhase.Fork&&tile>=0&&System.Array.IndexOf(RouteOptions(v),tile)>=0){TakeMove(SupplyMove.Branch,tile);return;}
             if(v.Phase==SupplyPhase.Roll&&boardWorld.PawnUnder(pointer,1<<v.Active)>=0){TakeMove(SupplyMove.Roll);return;}
             if(IsRewardTurn()&&(tile==p.Node||boardWorld.PawnUnder(pointer,1<<v.Active)>=0)){OnWorldAction();return;}
             if(v.Phase==SupplyPhase.Action&&primary.Root.activeSelf&&

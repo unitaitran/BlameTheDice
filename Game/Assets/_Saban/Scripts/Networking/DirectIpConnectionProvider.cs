@@ -30,6 +30,8 @@ namespace Saban.Networking
             if (!LanEndpoint.TryParse(address, port, out var ip, out ushort portNumber))
                 return false;
             manager.NetworkConfig.NetworkTransport = transport;
+            // Room snapshots may reach seven peers after simultaneous minigame input.
+            transport.MaxPacketQueueSize = Math.Max(transport.MaxPacketQueueSize, 512);
             transport.SetConnectionData(ip.ToString(), portNumber, host ? "0.0.0.0" : null);
             return true;
         }

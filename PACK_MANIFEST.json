@@ -1,0 +1,150 @@
+{
+  "version": "1.0",
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "bytes": 2727,
+      "sha256": "2df2bb0a6132bc01b749083267c5f12f79692257be107901854739c9a126dc49"
+    },
+    {
+      "path": "README.md",
+      "bytes": 5552,
+      "sha256": "bbffed5898df9667753744478f864f6ecd9801e06a71e4d3c2a12d4ec61dec6b"
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "bytes": 1588,
+      "sha256": "696491fa8cccb5100b2284cace1c09144082c449433f37b75363c7e8398ba994"
+    },
+    {
+      "path": "docs/IMPLEMENTATION_STATUS.md",
+      "bytes": 3159,
+      "sha256": "6d4ff9935d06fdb5bc7e78107eb902bad04c43adc9c472358b5b20f6916c5487"
+    },
+    {
+      "path": "docs/MVP_RULES.md",
+      "bytes": 14221,
+      "sha256": "b1f3c4439182293f1011fa579eb8c852f5b36246a7b8f691c64f4ce4f1d37768"
+    },
+    {
+      "path": "docs/PROJECT_BRIEF.md",
+      "bytes": 2475,
+      "sha256": "10aabdf01bc881dd7674d7489865b28639effb092f8facc3c17792f410221c50"
+    },
+    {
+      "path": "docs/SOURCES.md",
+      "bytes": 2699,
+      "sha256": "8f67137939a683cb46d83fefae1eae51129829971489086cb0a97e35221f7542"
+    },
+    {
+      "path": "docs/TECH_SPEC.md",
+      "bytes": 6278,
+      "sha256": "36b2b4de2539c1ed5666e2861529dd48f158afe5f30ec837e4e8ac19a37e8116"
+    },
+    {
+      "path": "docs/verification/README.md",
+      "bytes": 492,
+      "sha256": "1b29348b15c80257f4ebccbf8e25ee7ed01ca2f5945fff92d5aff16b353c2f31"
+    },
+    {
+      "path": "prompts/00_preflight.md",
+      "bytes": 3291,
+      "sha256": "e53e8da17c33b0c2508ad704954292fc281dc0aedc72a52a99349fe512337129"
+    },
+    {
+      "path": "prompts/01_project_setup.md",
+      "bytes": 3229,
+      "sha256": "261bf8ab521559514f8aac8245722b7c91986679d9be9e2a32164877d006b291"
+    },
+    {
+      "path": "prompts/02_core_rules.md",
+      "bytes": 3129,
+      "sha256": "6d59dbe556ce0ceb19eabc0a9c8a3731fe53e52f9d8ef7d3d69341ac5a0d9562"
+    },
+    {
+      "path": "prompts/03_lan_network.md",
+      "bytes": 3104,
+      "sha256": "ae61e40656e800b09e8c4f628f75e193ce00c4a1dead2e696ec6073bb6fd8b95"
+    },
+    {
+      "path": "prompts/04_six_player_lobby.md",
+      "bytes": 3182,
+      "sha256": "7a0e314f217a9fb43744b00c499d9b4672071aa6be8eb4a07c0b5313dd2f3483"
+    },
+    {
+      "path": "prompts/05_ctf_local.md",
+      "bytes": 3140,
+      "sha256": "9a78883439fc3f49a08673e786a46ad2ccfc707d9b41895d397a5754a63ddc57"
+    },
+    {
+      "path": "prompts/06_ctf_network.md",
+      "bytes": 3157,
+      "sha256": "1575aa438dd30395ed211f1e1fa92e4d20ad746e02b04f676aeb3e4ad832bb34"
+    },
+    {
+      "path": "prompts/07_recruitment.md",
+      "bytes": 3122,
+      "sha256": "eb647230db3b491b2cc7328a3ae1a8247020569a994fdce8f1da86ce60bea0aa"
+    },
+    {
+      "path": "prompts/08_squad_combat_local.md",
+      "bytes": 3275,
+      "sha256": "31e7ced60860f0e5f3277105a4de44bc7a7d306a8c028173f4c947f48ddc0ef3"
+    },
+    {
+      "path": "prompts/09_squad_combat_network.md",
+      "bytes": 3405,
+      "sha256": "4045657019cfa74616282b5f6448dccae344ff599654dd4d2a5f2d6690d80056"
+    },
+    {
+      "path": "prompts/10_dien_bien_map.md",
+      "bytes": 3386,
+      "sha256": "eae54f03af7652d8be660cc92bb9d2cc36a00bfc2face0aff7b4e11ad8ca2bd2"
+    },
+    {
+      "path": "prompts/11_deployment_orders.md",
+      "bytes": 3238,
+      "sha256": "2b5e0667fbc2e5b0c4eb09e1341cf70c131946920ec3b747b2b7a5405d5a5d56"
+    },
+    {
+      "path": "prompts/12_full_match_flow.md",
+      "bytes": 3405,
+      "sha256": "46d4044f8d7a591ceb6d49231b2e34c3112292f65c1124cd2cf6fbe0ce461434"
+    },
+    {
+      "path": "prompts/13_ui_audio_tutorial.md",
+      "bytes": 3243,
+      "sha256": "ff50200a0300cea4031c295e468cabea411a921fa56ac73d13c4d10112f93779"
+    },
+    {
+      "path": "prompts/14_disconnect_rejoin.md",
+      "bytes": 3284,
+      "sha256": "7df476231be14db95d466ecfb3dc49c105b6b1cc4d023b4de84132b6c031da19"
+    },
+    {
+      "path": "prompts/15_qa_balance_performance.md",
+      "bytes": 3431,
+      "sha256": "39660f2cdc1256998aedeb86347bca807a771b804317d266c41da83c8a34744b"
+    },
+    {
+      "path": "prompts/16_windows_mono_build.md",
+      "bytes": 3462,
+      "sha256": "3c86e12efc791b9509d8c92944fe72d11b3bff256b0a942427804b2bd5f5fd94"
+    },
+    {
+      "path": "prompts/17_mvp_handoff.md",
+      "bytes": 3285,
+      "sha256": "b9464334fc66a2d432adbaac56dc5753c51421b82bb01bcd9d22dbc7400a8d17"
+    },
+    {
+      "path": "prompts/CONTEXT.md",
+      "bytes": 1182,
+      "sha256": "0ecce1970a2050b73a552897f647e9c35c9b9b24daba59893ac3ff31b80bf34d"
+    },
+    {
+      "path": "prompts/REPAIR_CURRENT_STEP.md",
+      "bytes": 1318,
+      "sha256": "d039d8688f7df0b6e20cb968daf415b982f41c37adb4fbcb438ce34b2fa7b9f8"
+    }
+  ]
+}
